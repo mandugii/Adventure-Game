@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 
 [RequireComponent(typeof(PierFeedback))]
 public sealed class FishRun : MonoBehaviour
@@ -14,6 +15,8 @@ public sealed class FishRun : MonoBehaviour
     CharacterController motor;
     CatRig rig;
     PierFeedback fx;
+    MountainPass mountain;
+    bool hasNextStage;
     Vector3 velocity, dodgeDirection, focus, fishHome;
     float yaw, pitch, jumpBuffer, grace, roll, cooldown, timer, elapsed, clock;
     int checkpoint, misses;
@@ -21,6 +24,7 @@ public sealed class FishRun : MonoBehaviour
     const float RollTime = .38f;
     const float NearDistance = 1.65f, DefaultDistance = 4.8f, FarDistance = 8.4f;
     float zoomTarget = DefaultDistance, zoomDistance = DefaultDistance;
+    float ropeFraming;
 
     void Awake()
     {
@@ -38,6 +42,13 @@ public sealed class FishRun : MonoBehaviour
         motor.skinWidth = .025f;
         motor.minMoveDistance = 0;
         fx = GetComponent<PierFeedback>();
+        mountain = GetComponent<MountainPass>();
+        if (mountain)
+        {
+            mountain.Bind(motor, cat, rig);
+            zoomTarget = zoomDistance = 7.6f;
+        }
+        hasNextStage = !mountain && Application.CanStreamedLevelBeLoaded("CloudPass");
         fishHome = fish.position;
         Restart();
     }
@@ -54,6 +65,7 @@ public sealed class FishRun : MonoBehaviour
     void Respawn()
     {
         motor.enabled = false;
+        if (mountain) mountain.ResetAbilities();
         rig.Reset();
         motor.transform.SetPositionAndRotation(starts[checkpoint].position, Quaternion.identity);
         motor.enabled = true;
@@ -61,6 +73,7 @@ public sealed class FishRun : MonoBehaviour
         timer = jumpBuffer = roll = cooldown = 0;
         grace = .12f;
         velocity = Vector3.zero;
+        ropeFraming = 0;
         yaw = 0;
         pitch = 18;
         focus = rig.Center;
@@ -82,6 +95,15 @@ public sealed class FishRun : MonoBehaviour
         Cursor.visible = true;
     }
 
+    void OnApplicationFocus(bool focused)
+    {
+        if (focused && !paused && state != State.Clear)
+        {
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+        }
+    }
+
     void Update()
     {
         var keys = Keyboard.current;
@@ -91,7 +113,12 @@ public sealed class FishRun : MonoBehaviour
             else Respawn();
             return;
         }
-        if (state == State.Clear) return;
+        if (state == State.Clear)
+        {
+            if (hasNextStage && keys != null && keys.enterKey.wasPressedThisFrame)
+                SceneManager.LoadScene("CloudPass");
+            return;
+        }
         if (keys != null && keys.escapeKey.wasPressedThisFrame) SetPaused(!paused);
         if (paused)
         {
@@ -113,13 +140,18 @@ public sealed class FishRun : MonoBehaviour
             return;
         }
 
-        if (Mouse.current != null && Cursor.lockState == CursorLockMode.Locked)
+        if (Mouse.current != null)
         {
+            if (Application.isFocused && Cursor.lockState != CursorLockMode.Locked)
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+            }
             var mouse = Mouse.current.delta.ReadValue();
             yaw += mouse.x * .145f;
             pitch = Mathf.Clamp(pitch - mouse.y * .13f, 2, 68);
             float scroll = Mouse.current.scroll.ReadValue().y;
-            zoomTarget = Mathf.Clamp(zoomTarget - scroll * .45f, NearDistance, FarDistance);
+            zoomTarget = Mathf.Clamp(zoomTarget - scroll * .45f, NearDistance, mountain ? 13f : FarDistance);
         }
         Vector3 axes = Vector3.zero;
         bool jump = false, sprint = false, dodge = false;
@@ -131,7 +163,27 @@ public sealed class FishRun : MonoBehaviour
             sprint = keys.leftShiftKey.isPressed;
             dodge = keys.leftCtrlKey.wasPressedThisFrame;
         }
-        Move(Quaternion.Euler(0, yaw, 0) * axes.normalized, jump, sprint, dodge, dt);
+        Vector3 input = Quaternion.Euler(0, yaw, 0) * axes.normalized;
+        if (mountain)
+        {
+            if (mountain.Tick(dt, roll <= 0, fx, input, velocity))
+            {
+                if (mountain.InFlight || !mountain.Attached) velocity = Vector3.zero;
+                jumpBuffer = grace = 0;
+                if (!mountain.Attached && mountain.InFlight && rig.Center.y < -2.6f)
+                {
+                    Fail(State.Fell);
+                    fx.Play(PierFeedback.Cue.Splash);
+                }
+                return;
+            }
+            if (mountain.Thin)
+            {
+                input = mountain.Guide(input);
+                dodge = false;
+            }
+        }
+        Move(input, jump, sprint, dodge, dt);
         CheckCourse();
     }
 
@@ -149,7 +201,9 @@ public sealed class FishRun : MonoBehaviour
             dodgeDirection = input == Vector3.zero ? motor.transform.forward : input;
         }
         if (roll > 0) input = dodgeDirection;
-        if (input != Vector3.zero)
+        if (mountain && mountain.Thin)
+            motor.transform.rotation = Quaternion.Euler(0, input.z < 0 ? 180 : 0, 0);
+        else if (input != Vector3.zero)
             motor.transform.rotation = Quaternion.RotateTowards(motor.transform.rotation,
                 Quaternion.LookRotation(input), 850 * dt);
 
@@ -229,12 +283,16 @@ public sealed class FishRun : MonoBehaviour
         // Lower the aim point for close-ups so the paws stay in the frame.
         float framing = Mathf.InverseLerp(NearDistance, DefaultDistance, zoomDistance);
         Vector3 target = rig.Center + Vector3.up * Mathf.Lerp(.1f, .48f, framing);
-        target.y = Mathf.Max(Mathf.Lerp(.48f, .65f, framing), target.y);
+        bool onRope = mountain && mountain.Attached;
+        ropeFraming = Mathf.Lerp(ropeFraming, onRope ? 1 : 0, 1 - Mathf.Exp(-dt * 6));
+        target.y += ropeFraming * 1.05f;
+        if (!onRope) target.y = Mathf.Max(Mathf.Lerp(.48f, .65f, framing), target.y);
         focus = Vector3.Lerp(focus, target, 1 - Mathf.Exp(-dt * 16));
         Quaternion rotation = Quaternion.Euler(pitch, yaw, 0);
         Vector3 back = rotation * Vector3.back;
         float distance = zoomDistance;
-        if (Physics.SphereCast(focus, .14f, back, out var hit, distance, Physics.DefaultRaycastLayers,
+        if (mountain) distance = mountain.CameraDistance(focus, back, distance);
+        else if (Physics.SphereCast(focus, .14f, back, out var hit, distance, Physics.DefaultRaycastLayers,
             QueryTriggerInteraction.Ignore))
             distance = Mathf.Max(.5f, hit.distance - .08f);
         Vector3 pos = focus + back * distance;
@@ -245,7 +303,8 @@ public sealed class FishRun : MonoBehaviour
 
     void OnGUI()
     {
-        float progress = Mathf.InverseLerp(starts[0].position.z, fishHome.z, motor.transform.position.z);
-        fx.Draw(progress, elapsed, misses, checkpoint, paused, state == State.Clear);
+        float progress = Mathf.InverseLerp(starts[0].position.z, fishHome.z, rig.Center.z);
+        fx.Draw(progress, elapsed, misses, checkpoint, paused, state == State.Clear,
+            state == State.Playing, hasNextStage);
     }
 }

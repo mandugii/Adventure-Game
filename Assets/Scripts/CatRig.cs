@@ -62,7 +62,7 @@ public sealed class CatRig
                               - model.localRotation * (Vector3.up * .36f);
     }
 
-    public void Launch(Vector3 velocity)
+    public Rigidbody Launch(Vector3 velocity, bool hanging = false)
     {
         foreach (var part in parts)
         {
@@ -86,8 +86,15 @@ public sealed class CatRig
                 joint.swing1Limit = joint.swing2Limit = new SoftJointLimit { limit = 42 };
             }
             body.linearVelocity = velocity;
-            body.angularVelocity = new Vector3(3, 2, -velocity.x);
+            if (hanging)
+            {
+                body.angularDamping = 3;
+                body.solverIterations = 12;
+                body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            }
+            else body.angularVelocity = new Vector3(3, 2, -velocity.x);
         }
+        return parts[0].ragdoll;
     }
 
     public void Squash(float amount)

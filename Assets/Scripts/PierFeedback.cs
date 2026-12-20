@@ -10,6 +10,8 @@ public sealed class PierFeedback : MonoBehaviour
     static readonly Color Coral = new Color32(249, 83, 57, 255);
     readonly AudioClip[] clips = new AudioClip[6];
     AudioSource speaker;
+    MountainPass mountain;
+    Camera view;
     Texture2D burst;
     GUIStyle label;
     Cue last;
@@ -18,6 +20,8 @@ public sealed class PierFeedback : MonoBehaviour
 
     void Awake()
     {
+        mountain = GetComponent<MountainPass>();
+        view = GetComponent<FishRun>().view;
         speaker = GetComponent<AudioSource>();
         speaker.playOnAwake = false;
         for (int i = 0; i < clips.Length; i++) clips[i] = Synthesize((Cue)i);
@@ -121,7 +125,8 @@ public sealed class PierFeedback : MonoBehaviour
         GUI.Label(new Rect(x - 460, y - size, 920, size * 2), text, label);
     }
 
-    public void Draw(float progress, float elapsed, int misses, int checkpoint, bool paused, bool clear)
+    public void Draw(float progress, float elapsed, int misses, int checkpoint, bool paused, bool clear,
+        bool playing, bool hasNextStage)
     {
         if (Event.current.type != EventType.Repaint) return;
         label ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter };
@@ -130,27 +135,50 @@ public sealed class PierFeedback : MonoBehaviour
         float w = Screen.width / scale, h = Screen.height / scale, cx = w / 2, cy = h / 2;
         GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
         string time = $"{(int)elapsed / 60:00}:{(int)elapsed % 60:00}";
+        string title = mountain ? "CLOUD PASS" : "SUNNY PIER";
         if (clear || paused)
         {
             GUI.DrawTexture(new Rect(0, 0, w, h), Texture2D.whiteTexture, ScaleMode.StretchToFill, true,
                 0, new Color(.03f, .09f, .16f, .48f), 0, 0);
             Pill(cx - 218, cy - 45, 436, 90, Ink);
             Text(clear ? "FISH CAUGHT!" : "PAUSED", cx, cy - 3, 50, Gold, true);
-            Text(clear ? $"STAGE CLEAR    /    {time}    /    {misses} MISSES" : "SUNNY PIER", cx, cy - 77, 21, Cream);
-            Text(clear ? "R    PLAY AGAIN" : "ESC    RESUME", cx, cy + 84, 22, Cream);
+            Text(clear ? $"STAGE CLEAR    /    {time}    /    {misses} MISSES" : title, cx, cy - 77, 21, Cream);
+            string replay = hasNextStage ? "ENTER    NEXT STAGE       /       R    REPLAY" : "R    PLAY AGAIN";
+            Text(clear ? replay : "ESC    RESUME", cx, cy + 84, 22, Cream);
         }
         else
         {
             Pill(28, 26, 246, 62, Ink);
-            Text("SUNNY PIER", 111, 48, 21, Cream, true);
+            Text(title, 111, 48, 21, Cream, true);
             Text(time, 228, 49, 18, Gold);
             Pill(49, 67, 204, 6, new Color32(83, 111, 129, 255));
             Pill(49, 67, 6 + progress * 198, 6, Gold);
             for (int i = 1; i <= 2; i++)
-                Pill(44 + i * 63, 64, 12, 12, checkpoint >= i ? Gold : Cream);
+                Pill(44 + (mountain ? (i == 1 ? 54 : 165) : i * 63), 64, 12, 12, checkpoint >= i ? Gold : Cream);
             Pill(w - 185, 26, 157, 42, Ink);
             Text("GET THE FISH", w - 106, 46, 17, Gold, true);
-            if (elapsed < 10 || progress < .055f)
+            if (playing && mountain && mountain.Prompt != null)
+            {
+                Pill(cx - 187, h - 131, 374, 48, Ink);
+                Text(mountain.Prompt, cx, h - 109, 20, Gold, true);
+                if (mountain.Marker)
+                {
+                    Vector3 point = view.WorldToViewportPoint(mountain.Marker.position);
+                    if (point.z > 0 && point.x > 0 && point.x < 1 && point.y > 0 && point.y < 1)
+                    {
+                        float x = point.x * w, y = (1 - point.y) * h;
+                        Pill(x - 10, y - 10, 20, 20, Ink);
+                        Pill(x - 6, y - 6, 12, 12, Gold);
+                    }
+                }
+            }
+            if (mountain && elapsed < 8 && !mountain.Attached)
+            {
+                Pill(cx - 326, h - 65, 652, 42, Ink);
+                Text("Left click   Hook / Release      WASD   Swing      Right click   Squeeze      Wheel   Zoom",
+                    cx, h - 45, 16, Cream);
+            }
+            else if (!mountain && (elapsed < 10 || progress < .055f))
             {
                 Pill(cx - 460, h - 65, 920, 42, Ink);
                 Text("WASD  Move     Mouse  Look     Wheel  Zoom     Space  Jump     Shift  Run     Ctrl  Roll     R  Retry     Esc  Pause",
