@@ -6,7 +6,17 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/Scenes/CursorClash.unity
+    guid: 1efb6c1af2000294580c8f451705b5eb
+  - enabled: 1
+    path: Assets/Scenes/CoreSiege.unity
+    guid: a0f67bbd67d12894080b17df8ca9455e
+  - enabled: 1
     path: Assets/Scenes/SampleScene.unity
     guid: 99c9720ab356a0642a771bea13969a05
+  - enabled: 1
+    path: Assets/Scenes/TimberGrove.unity
+    guid: d1e63b3b4aeff994dab57aa127e3432d
   m_configObjects:
+    com.unity.dt.app-ui: {fileID: 11400000, guid: 1b1c20d82303e4b5781c3ef50ac1449f, type: 2}
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
