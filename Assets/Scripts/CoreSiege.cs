@@ -38,7 +38,10 @@ public sealed class CoreSiege : MonoBehaviour
     public float LastHit { get; private set; }
 
     SiegeEffects effects;
-    Vector2[] silhouette, hull;
+    Vector2[] silhouette;
+    public static readonly Vector2[] Armour = { new Vector2(0, 1.43f), new Vector2(-2.84f, 1.36f),
+        new Vector2(-3.17f, .8f), new Vector2(-3.17f, -1.28f),
+        new Vector2(3.17f, -1.28f), new Vector2(3.17f, .8f), new Vector2(2.84f, 1.36f) };
     Vector2 dragStart, rebound;
     Vector3 cameraHome;
     float grace, salvoTimer, bounceTimer, kick;
@@ -53,10 +56,6 @@ public sealed class CoreSiege : MonoBehaviour
         cameraHome = view.transform.position;
         effects = GetComponent<SiegeEffects>();
         silhouette = CursorShape.Offsets(cursor);
-        // A convex, bevelled armour outline, in the same vertex order as the cursor.
-        hull = new[] { new Vector2(0, 1.43f), new Vector2(-2.84f, 1.36f),
-            new Vector2(-3.17f, .8f), new Vector2(-3.17f, -1.28f),
-            new Vector2(3.17f, -1.28f), new Vector2(3.17f, .8f), new Vector2(2.84f, 1.36f) };
         Restart();
     }
 
@@ -93,6 +92,11 @@ public sealed class CoreSiege : MonoBehaviour
     {
         var keys = Keyboard.current;
         var mouse = Mouse.current;
+        if (keys != null && keys.f4Key.wasPressedThisFrame)
+        {
+            SceneManager.LoadScene("WildSurvival");
+            return;
+        }
         if (keys != null && keys.f3Key.wasPressedThisFrame)
         {
             SceneManager.LoadScene("TimberGrove");
@@ -154,7 +158,7 @@ public sealed class CoreSiege : MonoBehaviour
         }
 
         Vector2 next = start + motion;
-        if (CursorShape.Sweep(silhouette, hull, start - Base, motion, out float contact))
+        if (CursorShape.Sweep(silhouette, Armour, start - Base, motion, out float contact))
         {
             Vector2 approach = motion.normalized;
             next = start + motion * contact - approach * .025f;
@@ -165,7 +169,7 @@ public sealed class CoreSiege : MonoBehaviour
                 rebound = -approach * 22;
                 LastBlock = Clock;
                 kick = .105f;
-                effects.Emit(CursorShape.Contact(silhouette, hull, next, Base), SiegeEffects.Cue.Block);
+                effects.Emit(CursorShape.Contact(silhouette, Armour, next, Base), SiegeEffects.Cue.Block);
             }
         }
         else if (bounceTimer <= 0) shieldContact = false;

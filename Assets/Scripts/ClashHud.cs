@@ -86,7 +86,7 @@ public sealed class ClashHud : MonoBehaviour
         }
         Text($"1P   SPEED   {game.PlayerSpeed:00.0}", 48, h - 35, 250, 18, Player, TextAnchor.MiddleLeft);
         Text($"2P   SPEED   {game.CpuSpeed:00.0}", w - 298, h - 35, 250, 18, Red, TextAnchor.MiddleRight);
-        Text("F2   BOSS      F3   GROVE      R   RESET      ESC   PAUSE", cx - 240, h - 20, 480, 13, Grey);
+        Text("F2  BOSS    F3  GROVE    F4  SURVIVAL    R  RESET    ESC  PAUSE", cx - 275, h - 20, 550, 13, Grey);
         string hint = game.Cpu.Aiming ? "INCOMING   /   DODGE OR COUNTER" : "FASTER CURSOR WINS THE HIT";
         if (game.HitAge < 1.1f)
             Text((game.PlayerScored ? "1P" : "2P") + " HIT   /   " + game.Damage + " DMG",

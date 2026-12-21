@@ -95,6 +95,11 @@ public sealed class CursorClash : MonoBehaviour
     {
         var kb = Keyboard.current;
         var mouse = Mouse.current;
+        if (kb != null && kb.f4Key.wasPressedThisFrame)
+        {
+            SceneManager.LoadScene("WildSurvival");
+            return;
+        }
         if (kb != null && kb.f3Key.wasPressedThisFrame)
         {
             SceneManager.LoadScene("TimberGrove");

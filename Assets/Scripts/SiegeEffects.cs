@@ -181,6 +181,67 @@ public sealed class SiegeEffects : MonoBehaviour
                 Circle(game.Base, .92f, .14f, Color.white);
         }
 
+        Finish(dt);
+    }
+
+    public void DrawSurvival(WildSurvival game, float dt)
+    {
+        vertices.Clear(); colors.Clear(); triangles.Clear();
+        foreach(var u in game.Units)
+        {
+            var center=new Vector3(u.p.x+.075f,SurvivalModel.Floor-.035f,u.p.y-.085f);
+            int first=vertices.Count;
+            vertices.Add(center);colors.Add(Fade(Ink,.66f));
+            for(int j=0;j<=14;j++)
+            {
+                var d=Dir(j*Mathf.PI/7)*u.Radius*1.52f;
+                vertices.Add(center+new Vector3(d.x,0,d.y*.83f));colors.Add(Fade(Ink,0));
+                if(j==0)continue;
+                triangles.Add(first);triangles.Add(first+j);triangles.Add(first+j+1);
+            }
+        }
+        if(game.Dragging) Marquee(game.Selection);
+        if(game.Warning>0) Circle(game.Gun,.85f-.49f*game.Warning,.055f,Red);
+        if(game.Grace>0 && !game.Lost) Circle(game.Center,.64f,.046f,Cyan);
+        foreach(var u in game.Units)
+        {
+            float r=u.Radius+.115f;
+            if(u.selected || u.ally || u.hit>0)
+            {
+                Circle(u.p,r-.028f,.116f,Fade(Ink,.84f));
+                Circle(u.p,r,.057f,u.selected?Gold:u.ally?Cyan:Color.white);
+            }
+            if(u.role==SurvivalModel.Role.Tank || u.hp<100)
+            {
+                float max=u.role==SurvivalModel.Role.Tank?300:100;
+                Vector2 p=u.p+Vector2.up*(r+.12f);
+                Line(p-Vector2.right*.47f,p+Vector2.right*.47f,.128f,Ink);
+                Vector2 a=p-Vector2.right*.44f;
+                Line(a,a+Vector2.right*(.88f*u.hp/max),.074f,u.ally?Cyan:Red);
+                if(max>100)for(int k=1;k<3;k++)
+                {
+                    Vector2 mark=a+Vector2.right*(.88f*k/3);
+                    Line(mark-Vector2.up*.06f,mark+Vector2.up*.06f,.03f,Ink);
+                }
+            }
+            if(!u.ally && u.cooldown>0 && u.cooldown<.37f && u.role!=SurvivalModel.Role.Infantry)
+                Circle(u.p+u.dir*(r+.11f),.053f+u.cooldown*.3f,.055f,Gold);
+        }
+        foreach(var b in game.Bullets)
+        {
+            Vector2 d=b.v.normalized;
+            Color tint=b.ally?Cyan:Red;
+            Line(b.p-d*.51f,b.p,.086f,Fade(tint,.6f));
+            Circle(b.p,.105f,.051f,Ink);
+            Circle(b.p,.045f,.075f,tint);
+            Circle(b.p,0,.069f,b.ally?Color.white:Gold);
+        }
+        foreach(var m in game.Rockets)Rocket(m,game.Clock);
+        Finish(dt);
+    }
+
+    void Finish(float dt)
+    {
         for (int j = bursts.Count - 1; j >= 0; j--)
         {
             var burst = bursts[j];

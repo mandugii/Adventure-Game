@@ -53,7 +53,7 @@ public sealed class SiegeHud : MonoBehaviour
         Box(0, 0, w, 75, Ink);
         Gauge(36, 225, game.PlayerHP, new Color32(251,248,227,255), "1P    CURSOR");
         Gauge(mid - 224, 448, game.BossHP, Red, "BOSS    /    BASTION");
-        Text("F1  DUEL    F3  GROVE", w - 312, 26, 276, 16, Color.white, TextAnchor.MiddleRight);
+        Text("F1 DUEL   F3 GROVE   F4 SURVIVAL", w - 323, 26, 287, 14, Color.white, TextAnchor.MiddleRight);
         Text("R   RETRY       ESC   PAUSE", w - 248, 52, 212, 14, Muted, TextAnchor.MiddleRight);
 
         Box(0, h - 69, w, 69, Ink);

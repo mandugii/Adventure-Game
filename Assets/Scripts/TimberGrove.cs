@@ -51,6 +51,12 @@ public sealed class TimberGrove : MonoBehaviour
     void Update()
     {
         Keyboard kb = Keyboard.current;
+        if (kb != null && kb.f4Key.wasPressedThisFrame)
+        {
+            Time.timeScale = 1;
+            SceneManager.LoadScene("WildSurvival");
+            return;
+        }
         if (kb != null && (kb.f1Key.wasPressedThisFrame || kb.f2Key.wasPressedThisFrame || kb.rKey.wasPressedThisFrame))
         {
             Time.timeScale = 1;
