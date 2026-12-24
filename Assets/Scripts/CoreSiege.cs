@@ -13,7 +13,7 @@ public sealed class CoreSiege : MonoBehaviour
     public sealed class Missile
     {
         public Vector2 position, heading;
-        public float speed;
+        public float speed, age;
         public bool friendly, selected;
     }
 

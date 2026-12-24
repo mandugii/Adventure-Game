@@ -14,7 +14,7 @@ public sealed partial class WildSurvival : MonoBehaviour
     public Transform[] launchers;
     public Material paint;
     public const int BossHealth=240, Capacity=7;
-    public const float BossTime=300, Service=60, FullSpeed=32;
+    public const float BossTime=120, Service=60, FullSpeed=32;
     public class Unit
     {
         public Role role;
@@ -41,7 +41,10 @@ public sealed partial class WildSurvival : MonoBehaviour
     public IReadOnlyList<Bullet> Bullets=>bullets;
     public IReadOnlyList<Missile> Rockets=>rockets;
     public float Clock {get; private set;}
-    public int HP {get; private set;}=100;
+    const int Hearts=5, MissileDamage=10;
+    const float HeartChance=.02f, HeartLifetime=5f, MissileSpeedScale=1.15f;
+    readonly List<(Vector2 position,float expiresAt)> drops=new();
+    public int HP {get; private set;}=Hearts;
     public int BossHP {get; private set;}=BossHealth;
     public int Kills {get; private set;}
     public int Spawned {get; private set;}
@@ -50,7 +53,6 @@ public sealed partial class WildSurvival : MonoBehaviour
     public int Allies {get; private set;}
     public float Remaining=>Mathf.Max(0,expires-Clock);
     public float Power {get; private set;}
-    public bool Parrying {get; private set;}
     public float Recovery {get; private set;}
     public float Rewind {get; private set;}
     public bool Boss=>Clock>=BossTime && BossHP>0;
@@ -129,8 +131,9 @@ public sealed partial class WildSurvival : MonoBehaviour
         float dt=Mathf.Min(Time.deltaTime,.1f);
         if(Lost || Won)
         {
-            if(Lost && Rewind==0 && ctrl && kb.zKey.wasPressedThisFrame)
+            if(Lost && Rewind==0 && mouse.leftButton.wasPressedThisFrame && RetryHovered)
             {
+                Capture(true);
                 Rewind=.001f;fx.Clear();fx.Emit(Center,Cue.Paste);
                 cursor.gameObject.SetActive(true);
             }
@@ -155,10 +158,10 @@ public sealed partial class WildSurvival : MonoBehaviour
         grace=Mathf.Max(0,grace-dt);
         bool drawing=Dragging || (Allies==0 && mouse.leftButton.isPressed);
         Move(dt);
-        Parrying=Power>=.99f && !drawing && bounce<=0;
         Recovery=Mathf.Max(0,Recovery-dt);
         Clipboard(mouse,kb,ctrl);
-        SpawnWave(dt);
+        Pickup();
+        if(!Boss)SpawnWave(dt);
         if(Boss)Guns(dt);
         March(dt,drawing || Dragging);
         Shots(dt);
@@ -379,7 +382,7 @@ public sealed partial class WildSurvival : MonoBehaviour
                 }
                 else if(distance<r && u.hit<=0 && u.cooldown<=0)
                 {
-                    Hit(5);u.cooldown=.92f;
+                    Hit();u.cooldown=.92f;
                 }
                 // A swipe can enter and leave within one frame. Only latch while
                 // the arrow is still inside the unit at the end of that swipe.
@@ -420,17 +423,28 @@ public sealed partial class WildSurvival : MonoBehaviour
         if(Clock>nextSound){fx.Emit(u.p,Cue.Launch);nextSound=Clock+.045f;}
         if(u.hp>0)return;
         Kills++;
-        if(!Lost && HP<100 && Kills%5==0)
-        {
-            HP=Mathf.Min(100,HP+5);
-            Recovery=.54f;
-        }
+        if(Random.value<HeartChance)drops.Add((Clamp(u.p,.45f),Clock+HeartLifetime));
         u.model.Fall(dir,3+power*4);
     }
-    void Hit(int damage)
+    void Pickup()
+    {
+        for(int i=drops.Count-1;i>=0;i--)
+        {
+            var (position,expiresAt)=drops[i];
+            if(Clock>=expiresAt){drops.RemoveAt(i);continue;}
+            if(HP>=Hearts)continue;
+            Vector2 offset=position-start;
+            if(!Swept(offset,Center-start,.47f) && !Swept(offset-shape[0],Center-start,.37f))continue;
+            fx.Emit(position,Cue.Paste);
+            drops.RemoveAt(i);
+            HP++;
+            Recovery=.54f;
+        }
+    }
+    void Hit()
     {
         if(grace>0 || Won || Lost)return;
-        HP=Mathf.Max(0,HP-damage);grace=.82f;kick=.12f;
+        HP--;grace=.82f;kick=.12f;
         fx.Emit(Center,Cue.Damage);
     }
 
@@ -444,8 +458,7 @@ public sealed partial class WildSurvival : MonoBehaviour
             {
                 if(Swept(b.p-start,step-(Center-start),.39f))
                 {
-                    if(!Parrying)Hit(4);
-                    else if(Clock>nextSound){fx.Emit(b.p,Cue.Launch);nextSound=Clock+.08f;}
+                    Hit();
                     remove=true;
                 }
             }
@@ -466,6 +479,10 @@ public sealed partial class WildSurvival : MonoBehaviour
 
     void Arrive()
     {
+        foreach(var u in units)u.model.Remove();
+        units.Clear();bullets.Clear();stored.Clear();
+        Allies=Selected=storedMissiles=0;
+        expires=0;Dragging=false;salvo=1;
         fortress.gameObject.SetActive(true);
         if(Mathf.Abs(Center.x)<4.05f && Mathf.Abs(Center.y-Base.y)<2.4f)
             cursor.position=World(new Vector2(Center.x,Base.y-2.5f),5);
@@ -485,8 +502,8 @@ public sealed partial class WildSurvival : MonoBehaviour
         Vector2 dir=XZ(launchers[fired%launchers.Length].forward);
         Vector2 p=Gun+dir*.97f;
         fired++;
-        rockets.Add(new Missile{position=p,heading=dir,speed=2.1f});
-        salvo=BossHP>140?2.05f:BossHP>70?1.65f:1.28f;
+        rockets.Add(new Missile{position=p,heading=dir,speed=2.1f*MissileSpeedScale});
+        salvo+=1;
         fx.Emit(p,Cue.Launch);
     }
     void DamageBase(int damage)
@@ -501,17 +518,19 @@ public sealed partial class WildSurvival : MonoBehaviour
         for(int i=rockets.Count-1;i>=0;i--)
         {
             Missile m=rockets[i];
+            m.age+=dt;
+            if(m.age>=10){rockets.RemoveAt(i);continue;}
             Vector2 goal=m.friendly?Base:Center;
             Vector2 delta=goal-m.position;
             float limit=(m.friendly?375:Mathf.Lerp(720,225,delta.magnitude/2.5f))*dt;
             m.heading=Turn(m.heading,Mathf.Clamp(Vector2.SignedAngle(m.heading,delta),-limit,limit));
-            if(!m.friendly)m.speed=Mathf.MoveTowards(m.speed,4.15f,.8f*dt);
+            if(!m.friendly)m.speed=Mathf.MoveTowards(m.speed,4.15f*MissileSpeedScale,.8f*MissileSpeedScale*dt);
             Vector2 step=m.heading*(m.speed*dt);
             bool hit=m.friendly?Swept(m.position-Base,step,.94f):Swept(m.position-start,step-(Center-start),.49f);
             m.position+=step;
             if(!hit)continue;
-            if(m.friendly)DamageBase(12);
-            else Hit(15);
+            if(m.friendly)DamageBase(MissileDamage);
+            else Hit();
             rockets.RemoveAt(i);
         }
     }

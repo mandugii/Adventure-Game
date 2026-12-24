@@ -20,6 +20,7 @@ public sealed partial class WildSurvival
             public float time,angle;
             public int health, boss;
             public readonly List<Pose> actors=new(64);
+            public readonly List<(Vector2 position,float expiresAt)> drops=new();
             public readonly List<Bullet> shots=new(64);
             public readonly List<(CoreSiege.Missile,Vector2,Vector2)> missiles=new(6);
         }
@@ -39,6 +40,7 @@ public sealed partial class WildSurvival
             foreach(var u in game.units)
                 f.actors.Add(new Pose{unit=u,position=u.p,direction=u.dir,walk=u.stride,hp=u.hp});
             f.shots.AddRange(game.bullets);
+            f.drops.Clear();f.drops.AddRange(game.drops);
             foreach(var m in game.rockets)f.missiles.Add((m,m.position,m.heading));
         }
         public void Play(WildSurvival game,float t)
@@ -65,6 +67,7 @@ public sealed partial class WildSurvival
                 game.units.Add(u);
             }
             game.bullets.Clear();game.bullets.AddRange(f.shots);
+            game.drops.Clear();game.drops.AddRange(f.drops);
             game.rockets.Clear();
             foreach(var (m,p,d) in f.missiles)
             {

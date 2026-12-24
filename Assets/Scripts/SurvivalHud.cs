@@ -9,6 +9,26 @@ public sealed partial class WildSurvival
     static readonly Color Gold=new Color32(255,208,94,255);
     static readonly Color Muted=new Color32(192,205,183,255);
     GUIStyle label;
+    static void Heart(float x,float y,float size,bool full)
+    {
+        float u=size/13;
+        Color fill=full?new Color32(255,57,82,255):new Color32(75,89,81,255);
+        Color rim=full?new Color32(74,19,30,255):new Color32(135,148,135,255);
+        for(int pass=0;pass<2;pass++)
+        {
+            float edge=pass==0?u:0;
+            Color color=pass==0?rim:fill;
+            void Row(int left,int row,int width)=>Box(x+left*u-edge,y+(row-4)*u-edge,width*u+2*edge,u+2*edge,color);
+            Row(-4,0,3);Row(2,0,3);
+            Row(-5,1,5);Row(1,1,5);
+            for(int j=2;j<=9;j++)
+            {
+                int half=Mathf.Min(5,9-j);
+                Row(-half,j,2*half+1);
+            }
+        }
+        if(full)Box(x-3*u,y-3*u,2*u,u,Paper);
+    }
 
     static void Box(float x,float y,float width,float height,Color color)
     {
@@ -31,36 +51,54 @@ public sealed partial class WildSurvival
         int t=Mathf.Max(0,Mathf.FloorToInt(seconds));
         return $"{t/60:00}:{t%60:00}";
     }
+    static float HudScale=>Mathf.Min(Screen.width/1140f,Screen.height/700f);
+    static Rect RetryRect=>new(Screen.width/HudScale*.5f-160,Screen.height/HudScale*.5f+42,320,52);
+    static bool RetryHovered
+    {
+        get
+        {
+            var mouse=UnityEngine.InputSystem.Mouse.current;
+            if(mouse==null)return false;
+            Vector2 p=mouse.position.ReadValue();
+            return RetryRect.Contains(new Vector2(p.x,Screen.height-p.y)/HudScale);
+        }
+    }
     void OnGUI()
     {
         if(Event.current.type!=EventType.Repaint)return;
         label??=new GUIStyle(GUI.skin.label){fontStyle=FontStyle.Bold,wordWrap=false,padding=new RectOffset()};
         var prev=GUI.matrix;
-        float scale=Mathf.Min(Screen.width/1140f,Screen.height/700f);
+        float scale=HudScale;
         float w=Screen.width/scale,h=Screen.height/scale,c=w/2;
         GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
+        foreach(var drop in drops)
+        {
+            var screen=view.WorldToScreenPoint(World(drop.position,4));
+            float x=screen.x/scale,y=h-screen.y/scale;
+            float size=Screen.height/scale/view.orthographicSize*(.36f+.025f*Mathf.Sin(Clock*6));
+            Heart(x,y,size,true);
+        }
         Box(0,0,w,55,Ink);
-        Text(Recovery>0?"HP   RECOVERED":"CURSOR  /  HP",26,18,160,15,Recovery>0?Mint:Paper,TextAnchor.MiddleLeft);
-        Text(DisplayHP.ToString(),174,18,67,18,DisplayHP<=30?Red:Paper,TextAnchor.MiddleRight);
-        Bar(26,33,215,DisplayHP/100f,DisplayHP<=30?Red:Paper,10);
+        for(int i=0;i<Hearts;i++)
+            Heart(43+i*42,26,33+(i==DisplayHP-1?Recovery*12:0),i<DisplayHP);
         Text("KILLS",261,18,95,13,Muted);
         Text(Kills.ToString("D3"),261,37,95,19,Paper);
         if(Boss)
         {
-            Text($"BASTION     {BossHP} / {BossHealth}",c-194,18,388,17,Red);
-            Bar(c-175,33,350,BossHP/(float)BossHealth,Red,12);
+            Text($"BASTION     {BossHP/MissileDamage} / {BossHealth/MissileDamage}",c-194,18,388,17,Red);
+            Bar(c-175,33,350,BossHP/(float)BossHealth,Red,BossHealth/MissileDamage);
         }
         else
         {
             Text(Stamp(Clock),c-126,24,124,26,Paper);
-            Text("/    05:00",c+3,24,118,17,Muted,TextAnchor.MiddleLeft);
+            Text("/    "+Stamp(BossTime),c+3,24,118,17,Muted,TextAnchor.MiddleLeft);
             Box(c-158,43,316,4,new Color32(65,83,72,255));
             Box(c-158,43,316*Mathf.Clamp01(Clock/BossTime),4,Gold);
         }
         Text("F1  DUEL      F2  BOSS      F3  GROVE",w-370,17,344,14,Paper,TextAnchor.MiddleRight);
         Text("R  RESTART      ESC  PAUSE",w-370,37,344,13,Muted,TextAnchor.MiddleRight);
         Box(0,h-49,w,49,Ink);
-        Text(Parrying?"FULL SPEED   /   BLOCK":"SWIPE",22,h-31,172,13,Parrying?Gold:Paper,TextAnchor.MiddleLeft);
+        Text(Power>=.99f?"FULL SPEED":"SWIPE",22,h-31,172,13,Power>=.99f?Gold:Paper,TextAnchor.MiddleLeft);
         Bar(22,h-19,160,Power,Gold,8);
         if(Allies>0)
         {
@@ -77,8 +115,8 @@ public sealed partial class WildSurvival
         Text(Allies>0?"SQUAD ACTIVE":$"SLOTS   {Stored} / {Capacity}",w-202,h-25,177,15,Allies>0?Mint:Paper,TextAnchor.MiddleRight);
         if(!Lost && !Won && !Paused)
         {
-            string hint=Clock<4.5f?"SWIPE FAST TO STRIKE":Clock>295 && !Boss?"BASTION INBOUND":
-                Boss && Clock<304?"BASTION   /   RETURN MISSILES OR SEND ALLIES":null;
+            string hint=Clock<4.5f?"SWIPE FAST TO STRIKE":Clock>=BossTime-5 && !Boss?"BASTION INBOUND":
+                Boss && Clock<BossTime+4?"BASTION   /   CUT AND RETURN MISSILES":null;
             if(hint!=null)
             {
                 float span=Boss?492:278;
@@ -98,8 +136,18 @@ public sealed partial class WildSurvival
             Box(0,0,w,h,new Color(.025f,.06f,.05f,.68f));
             Text(Paused?"PAUSED":Won?"BASTION DOWN":"GAME OVER",0,h*.5f-58,w,64,Paused?Paper:Won?Mint:Red);
             Text($"{Stamp(Clock)}      /      {Kills}  KILLS",0,h*.5f+3,w,22,Paper);
-            Box(c-210,h*.5f+42,420,52,Ink);
-            Text(Paused?"ESC   RESUME":Lost?"CTRL + Z    REWIND & RETRY":"R    PLAY AGAIN",c-210,h*.5f+68,420,20,Gold);
+            if(Lost)
+            {
+                Rect b=RetryRect;
+                Box(b.x,b.y+4,b.width,b.height,Ink);
+                Box(b.x,b.y,b.width,b.height,RetryHovered?Paper:Gold);
+                Text("<<   REWIND & RETRY",b.x,b.center.y,b.width,20,Ink);
+            }
+            else
+            {
+                Box(c-210,h*.5f+42,420,52,Ink);
+                Text(Paused?"ESC   RESUME":"R    PLAY AGAIN",c-210,h*.5f+68,420,20,Gold);
+            }
         }
         GUI.matrix=prev;
     }
