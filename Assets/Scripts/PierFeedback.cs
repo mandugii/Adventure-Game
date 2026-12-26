@@ -178,6 +178,22 @@ public sealed class PierFeedback : MonoBehaviour
                 Text("Left click   Hook / Release      WASD   Swing      Right click   Squeeze      Wheel   Zoom",
                     cx, h - 45, 16, Cream);
             }
+            else if (TryGetComponent<PawDrive>(out var paws))
+            {
+                Pill(cx-347,h-78,694,56,Ink);
+                Text("STEP",cx-293,h-60,14,Cream);
+                for(int i=0;i<4;i++)
+                {
+                    char key="WEPO"[i];
+                    float x=cx-238+i*44;
+                    bool raised=paws.Raised(key);
+                    Pill(x-18,h-73,36,26,raised?Coral:paws.NextKey==key?Gold:new Color32(66,90,104,255));
+                    Text(key.ToString(),x,h-61,16,!raised && paws.NextKey==key?Ink:Cream,true);
+                }
+                Text("HOLD TO LIFT    /    RELEASE TO STEP       SPACE   JUMP       R   RETRY",cx+126,h-60,12,Cream);
+                Pill(cx-313,h-42,626,8,new Color32(83,111,129,255));
+                Pill(cx-313,h-42,8+618*paws.Charge,8,Gold);
+            }
             else if (!mountain && (elapsed < 10 || progress < .055f))
             {
                 Pill(cx - 460, h - 65, 920, 42, Ink);

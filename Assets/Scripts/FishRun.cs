@@ -13,6 +13,8 @@ public sealed class FishRun : MonoBehaviour
     enum State { Playing, Flying, Flat, Fell, Clear }
     State state;
     CharacterController motor;
+    PawDrive paws;
+    Transform playerRoot;
     CatRig rig;
     PierFeedback fx;
     MountainPass mountain;
@@ -34,6 +36,12 @@ public sealed class FishRun : MonoBehaviour
         player.transform.SetPositionAndRotation(cat.position, cat.rotation);
         cat.SetParent(player.transform, true);
         rig = new CatRig(cat);
+        playerRoot = player.transform;
+        paws = GetComponent<PawDrive>();
+        fx = GetComponent<PierFeedback>();
+        if (paws) paws.Bind(playerRoot, cat, fx);
+        else
+        {
         motor = player.AddComponent<CharacterController>();
         motor.height = .82f;
         motor.radius = .27f;
@@ -41,7 +49,6 @@ public sealed class FishRun : MonoBehaviour
         motor.stepOffset = .18f;
         motor.skinWidth = .025f;
         motor.minMoveDistance = 0;
-        fx = GetComponent<PierFeedback>();
         mountain = GetComponent<MountainPass>();
         if (mountain)
         {
@@ -49,6 +56,7 @@ public sealed class FishRun : MonoBehaviour
             zoomTarget = zoomDistance = 7.6f;
         }
         hasNextStage = !mountain && Application.CanStreamedLevelBeLoaded("CloudPass");
+        }
         fishHome = fish.position;
         Restart();
     }
@@ -64,11 +72,13 @@ public sealed class FishRun : MonoBehaviour
 
     void Respawn()
     {
-        motor.enabled = false;
+        if (paws) paws.StopMotion();
+        else motor.enabled = false;
         if (mountain) mountain.ResetAbilities();
         rig.Reset();
-        motor.transform.SetPositionAndRotation(starts[checkpoint].position, Quaternion.identity);
-        motor.enabled = true;
+        playerRoot.SetPositionAndRotation(starts[checkpoint].position, Quaternion.identity);
+        if (paws) paws.Begin(starts[checkpoint].position);
+        else motor.enabled = true;
         state = State.Playing;
         timer = jumpBuffer = roll = cooldown = 0;
         grace = .12f;
@@ -153,6 +163,12 @@ public sealed class FishRun : MonoBehaviour
             float scroll = Mouse.current.scroll.ReadValue().y;
             zoomTarget = Mathf.Clamp(zoomTarget - scroll * .45f, NearDistance, mountain ? 13f : FarDistance);
         }
+        if (paws)
+        {
+            paws.Read(keys);
+            CheckCourse();
+            return;
+        }
         Vector3 axes = Vector3.zero;
         bool jump = false, sprint = false, dodge = false;
         if (keys != null)
@@ -225,7 +241,7 @@ public sealed class FishRun : MonoBehaviour
 
     void CheckCourse()
     {
-        var p = motor.transform.position;
+        var p = playerRoot.position;
         if (p.y < -2.6f)
         {
             Fail(State.Fell);
@@ -244,13 +260,13 @@ public sealed class FishRun : MonoBehaviour
             else
             {
                 Fail(State.Flat);
-                motor.transform.position = new Vector3(p.x, trap.transform.position.y, p.z);
+                playerRoot.SetPositionAndRotation(new Vector3(p.x, trap.transform.position.y, p.z), Quaternion.identity);
                 rig.Squash(.55f);
                 fx.Play(PierFeedback.Cue.Splat);
             }
             return;
         }
-        if (motor.isGrounded && checkpoint + 1 < starts.Length && p.z >= starts[checkpoint + 1].position.z - .6f)
+        if ((paws ? paws.Grounded : motor.isGrounded) && checkpoint + 1 < starts.Length && p.z >= starts[checkpoint + 1].position.z - .6f)
         {
             checkpoint++;
             fx.Play(PierFeedback.Cue.Checkpoint);
@@ -259,6 +275,7 @@ public sealed class FishRun : MonoBehaviour
         {
             fish.gameObject.SetActive(false);
             state = State.Clear;
+            if (paws) paws.StopMotion();
             rig.Pose(0, false, 0);
             SetPaused(false);
             fx.Play(PierFeedback.Cue.Win);
@@ -269,7 +286,8 @@ public sealed class FishRun : MonoBehaviour
     {
         misses++;
         state = reason;
-        motor.enabled = false;
+        if (paws) paws.StopMotion();
+        else motor.enabled = false;
         timer = 0;
     }
 
