@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using System.Collections.Generic;
 
 // Shared step timing and physics for procedural and imported cats.
 public sealed class PawDrive : MonoBehaviour
@@ -10,11 +11,18 @@ public sealed class PawDrive : MonoBehaviour
     readonly bool[] held = new bool[4];
     readonly bool[] press = new bool[4];
     readonly int[] order = {2,0,3,1};
-    const string Keys = "EOWP";
+    // Indices are front L/R, rear L/R. PawTrial retains its original bindings.
+    string Keys => cameraSteered ? "WEAF" : "EOWP";
     int beat;
     float advance;
     bool cameraSteered;
     public float Heading { get; set; }
+    public bool Reversing { get; private set; }
+    public bool Crouching => tuck>0;
+    public float CrouchDepth => BellyDrop*Mathf.SmoothStep(0,1,tuck);
+    const float BellyDrop=.095f;
+    float tuck;
+    Vector3 groundUp=Vector3.up;
     // Demo: the camera only supplies an intention. A completed placement moves the stance.
     Vector3 stance;
     float stanceYaw;
@@ -27,15 +35,28 @@ public sealed class PawDrive : MonoBehaviour
     public char NextKey => Keys[order[beat]];
     public bool Raised(char key)=>legs[Keys.IndexOf(key)].phase!=0;
 
+    public struct Landing
+    {
+        public Vector3 point, normal;
+        public float yaw;
+        public bool valid;
+        internal Vector3 stride;
+        internal float turn;
+    }
+
     sealed class Leg
     {
         public Transform upper, lower, ankle;
         public Mesh skin;
         public Vector3 hip, rest, anchor, from, toe, landing;
         public float bend, length, time;
-        public float yaw, liftYaw, landYaw, turnStep, releaseYaw;
-        public Vector3 worldToe, stride;
-        public bool repeat, released;
+        public float yaw, liftYaw, startHeading, lowerYaw, flash;
+        public Vector3 worldToe, folded;
+        public float plantedYaw;
+        public Landing plan;
+        public InputAction action;
+        public readonly Queue<(bool down,float heading)> edges=new Queue<(bool,float)>();
+        public bool repeat, released, previewed;
         public int phase; // planted, reaching, held, lowering
         public bool planted;
         public void Solve(Vector3 goal)
@@ -96,7 +117,11 @@ public sealed class PawDrive : MonoBehaviour
 
     void OnDestroy()
     {
-        foreach(var l in legs)if(l?.skin)Destroy(l.skin);
+        foreach(var l in legs)
+        {
+            l?.action?.Dispose();
+            if(l?.skin)Destroy(l.skin);
+        }
         Destroy(sole);
     }
     Rigidbody body;
@@ -120,7 +145,59 @@ public sealed class PawDrive : MonoBehaviour
     }
 
     public Quaternion FootRotation(int i) => pinned ? Facing(legs[i].yaw) : transform.rotation;
-    public bool Highlight(int i) => held[i] || legs[i].phase!=0;
+    public bool Highlight(int i) => !Crouching && (legs[i].phase!=0 || (!pinned && held[i]));
+
+    // Measure camera yaw from the planted stance, independent of pitch/roll.
+    // At 180 degrees the camera is looking straight at the cat's face.
+    public float ViewAngle => Mathf.DeltaAngle(pinned?stanceYaw:body.rotation.eulerAngles.y,Heading);
+    void UpdateDirection()
+    {
+        float angle=Mathf.Abs(ViewAngle);
+        Reversing=Reversing?angle>140f:angle>=150f;
+    }
+
+    // Update once after camera input and all physics steps. Release commits
+    // this exact preview even if another paw lands on the next tick.
+    public void RefreshAim()
+    {
+        UpdateDirection();
+        if(!pinned || Crouching)return;
+        for(int i=0;i<legs.Length;i++)
+        {
+            var l=legs[i];
+            if(l.phase==0 || l.phase==3 || l.released)continue;
+            l.plan=PlanLanding(i,l,Heading);
+            l.previewed=true;
+        }
+    }
+
+    public bool Marker(int i,out Landing plan,out float flash)
+    {
+        var l=legs[i];
+        plan=l.plan;
+        flash=l.flash;
+        return pinned && !Crouching && (l.phase!=0 || flash>0);
+    }
+
+    void BindKey(int i)
+    {
+        var l=legs[i];
+        // Preserve down/up pairs even when multiple events arrive in one render
+        // frame or the previous step is still finishing in FixedUpdate.
+        l.action=new InputAction("Paw "+Keys[i],InputActionType.Button,
+            "<Keyboard>/"+char.ToLowerInvariant(Keys[i]));
+        void Record(bool down)
+        {
+            if(!active || held[i]==down)return;
+            held[i]=down;
+            // The release of a key used to crouch is not a request to step.
+            if(Crouching && !down && l.edges.Count==0)return;
+            l.edges.Enqueue((down,Heading));
+        }
+        l.action.performed+=_=>Record(true);
+        l.action.canceled+=_=>Record(false);
+        l.action.Enable();
+    }
 
     public void Bind(Transform root, Transform cat, PierFeedback fx, Vector3[] pads)
     {
@@ -131,7 +208,10 @@ public sealed class PawDrive : MonoBehaviour
         for (int i=0;i<4;i++)
         {
             if (pads != null)
+            {
                 legs[i]=new Leg { rest=pads[i] };
+                BindKey(i);
+            }
             else
             {
                 bool front = i<2;
@@ -148,6 +228,7 @@ public sealed class PawDrive : MonoBehaviour
             var shape=root.gameObject.AddComponent<SphereCollider>();
             shape.center=new Vector3(0,.39f,i*.266f);
             shape.radius=i==0?.255f:.205f;
+            if(cameraSteered && i==0)shape.center=Vector3.up*(shape.radius+BellyDrop);
         }
         body=root.gameObject.AddComponent<Rigidbody>();
         body.interpolation=RigidbodyInterpolation.Interpolate;
@@ -172,6 +253,9 @@ public sealed class PawDrive : MonoBehaviour
         body.rotation=Quaternion.Euler(0,cameraSteered ? Heading : 0,0);
         beat=0;advance=0;
         pinned=false;
+        Reversing=false;
+        tuck=0;
+        groundUp=Vector3.up;
         lastFoot=-1;
         stance=Flat(spawn);
         stanceYaw=cameraSteered ? Heading : 0;
@@ -179,6 +263,8 @@ public sealed class PawDrive : MonoBehaviour
         {
             held[i]=press[i]=false;
             var l=legs[i];l.phase=0;l.planted=false;
+            l.edges.Clear();
+            l.flash=0;
             l.Solve(l.rest);toes[i].center=l.rest;
         }
         body.detectCollisions=true;
@@ -190,10 +276,13 @@ public sealed class PawDrive : MonoBehaviour
     public void Read(Keyboard k)
     {
         if(k==null)return;
-        held[0]=k.eKey.isPressed;held[1]=k.oKey.isPressed;
-        held[2]=k.wKey.isPressed;held[3]=k.pKey.isPressed;
-        press[0]|=k.eKey.wasPressedThisFrame;press[1]|=k.oKey.wasPressedThisFrame;
-        press[2]|=k.wKey.wasPressedThisFrame;press[3]|=k.pKey.wasPressedThisFrame;
+        if(!cameraSteered)
+        {
+            held[0]=k.eKey.isPressed;held[1]=k.oKey.isPressed;
+            held[2]=k.wKey.isPressed;held[3]=k.pKey.isPressed;
+            press[0]|=k.eKey.wasPressedThisFrame;press[1]|=k.oKey.wasPressedThisFrame;
+            press[2]|=k.wKey.wasPressedThisFrame;press[3]|=k.pKey.wasPressedThisFrame;
+        }
         if(k.spaceKey.wasPressedThisFrame && grace>0)charging=true;
         if(!charging)return;
         Charge=Mathf.Min(1,Charge+Time.deltaTime/.95f);
@@ -259,9 +348,12 @@ public sealed class PawDrive : MonoBehaviour
     }
 
     // Ignore the cat's own moving colliders when looking for the floor.
-    bool Floor(Vector3 point,out Vector3 pad)
+    bool Floor(Vector3 point,out Vector3 pad) => Floor(point,out pad,out _);
+
+    bool Floor(Vector3 point,out Vector3 pad,out Vector3 normal)
     {
         pad=point;
+        normal=Vector3.up;
         float best=float.PositiveInfinity;
         int count=Physics.RaycastNonAlloc(point+Vector3.up*.24f,Vector3.down,hits,.53f,
             Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
@@ -270,6 +362,7 @@ public sealed class PawDrive : MonoBehaviour
             var h=hits[j];
             if(h.rigidbody==body || h.normal.y<.48f || h.distance>=best)continue;
             best=h.distance;
+            normal=h.normal;
             pad=h.point+Vector3.up*.074f;
         }
         return best<float.PositiveInfinity;
@@ -280,10 +373,14 @@ public sealed class PawDrive : MonoBehaviour
         if(!Grounded)
         {
             pinned=false;
+            tuck=0;
             for(int i=0;i<4;i++)
             {
                 var l=legs[i];
                 l.phase=0;
+                l.flash=0;
+                l.edges.Clear();
+                if(held[i])l.edges.Enqueue((true,Heading));
                 l.toe=l.rest+(held[i]?Vector3.up*.12f:Vector3.zero);
                 toes[i].center=l.toe;
             }
@@ -298,82 +395,139 @@ public sealed class PawDrive : MonoBehaviour
             {
                 Floor(body.position+Facing(stanceYaw)*l.rest,out l.anchor);
                 l.worldToe=l.anchor;
-                l.yaw=stanceYaw;
+                l.plantedYaw=l.yaw=stanceYaw;
             }
             pinned=true;
         }
-        for(int i=0;i<4;i++)PlaceFoot(i,dt);
+        UpdateDirection();
+        if(!UpdateCrouch(dt))
+            for(int i=0;i<4;i++)PlaceFoot(i,dt);
         var angular=body.angularVelocity;
         angular.y=Mathf.Clamp(Mathf.DeltaAngle(body.rotation.eulerAngles.y,stanceYaw)*12,-150,150)*Mathf.Deg2Rad;
         body.angularVelocity=angular;
     }
 
-    void PlanLanding(int i,Leg l)
+    bool UpdateCrouch(float dt)
     {
-        l.landing=l.anchor;
-        l.landYaw=l.liftYaw;
-        if(l.repeat)return;
-
-        // Predict the middle of this foot's next support interval. Limit yaw per
-        // placement so turning around requires successive steps, never a pivot in place.
-        float turn=Mathf.DeltaAngle(stanceYaw,l.releaseYaw);
-        var aim=Facing(l.releaseYaw)*Vector3.forward;
-        l.turnStep=Mathf.Clamp(turn,-6,6);
-        float speed=order[beat]==i?.060f:.034f;
-        l.stride=aim*speed*Mathf.Lerp(1,.73f,Mathf.Clamp01(Mathf.Abs(turn)/65));
-        // A forgotten supporting foot limits travel instead of being dragged along.
-        float fraction=1;
-        while(fraction>.01f)
+        bool down=held[0] && held[1] && held[2] && held[3];
+        if(!down && tuck<=0)return false;
+        if(down && tuck==0)
         {
-            bool valid=true;
-            var next=stance+l.stride*fraction;
-            var rot=Facing(stanceYaw+l.turnStep*fraction);
+            // Capture a tidy, symmetric rest pose without overwriting the
+            // footprint anchors needed to stand up again.
+            for(int i=0;i<4;i++)
+            {
+                var l=legs[i];
+                var tucked=l.rest;
+                tucked.x*=1.12f;
+                tucked.z+=i<2?.075f:.025f;
+                var point=stance+Facing(stanceYaw)*tucked;
+                point.y=l.anchor.y;
+                if(!Floor(point,out l.folded))l.folded=l.anchor;
+            }
+        }
+        tuck=Mathf.MoveTowards(tuck,down?1:0,dt/.24f);
+        float drop=CrouchDepth;
+        var inv=Quaternion.Inverse(body.rotation);
+        for(int i=0;i<4;i++)
+        {
+            var l=legs[i];
+            if(down)
+            {
+                l.edges.Clear();
+                l.phase=0;
+                l.flash=0;
+            }
+            var goal=down?l.folded:l.anchor;
+            float yaw=down?stanceYaw:l.plantedYaw;
+            l.worldToe=Vector3.MoveTowards(l.worldToe,goal,dt*1.65f);
+            l.yaw=Mathf.MoveTowardsAngle(l.yaw,yaw,dt*360);
+            if(tuck==0)
+            {
+                l.worldToe=l.anchor;
+                l.yaw=l.plantedYaw;
+                if(held[i] && l.edges.Count==0)l.edges.Enqueue((true,Heading));
+            }
+            l.toe=inv*(l.worldToe-body.position);
+            // Retract the supports together. The belly collider takes the load.
+            toes[i].center=new Vector3(l.toe.x,l.rest.y+drop,l.toe.z);
+        }
+        return true;
+    }
+
+    Landing PlanLanding(int i,Leg l,float heading)
+    {
+        const float reach=.151f;
+        var plan=new Landing();
+        var home=stance+Facing(stanceYaw)*Flat(l.rest);
+        Vector3 proposed;
+        if(l.repeat)
+        {
+            // Re-aim relative to the planted position. No mouse motion = no change.
+            float delta=Mathf.Clamp(Mathf.DeltaAngle(l.startHeading,heading),-30,30);
+            plan.yaw=stanceYaw+Mathf.Clamp(Mathf.DeltaAngle(stanceYaw,l.liftYaw)+delta,-30,30);
+            proposed=Flat(l.anchor)+Facing(l.liftYaw)*(Facing(delta)*Vector3.forward-Vector3.forward)*
+                (Reversing?-reach:reach);
+        }
+        else
+        {
+            // Back up along the view direction without turning the paws or torso
+            // through 180 degrees. Left/right steering is relative to the tail.
+            float turn=Mathf.DeltaAngle(stanceYaw+(Reversing?180:0),heading);
+            float aimAngle=Mathf.Clamp(turn,-30,30);
+            var aim=Facing(stanceYaw+aimAngle)*(Reversing?Vector3.back:Vector3.forward);
+            plan.turn=Reversing?0:Mathf.Clamp(turn,-6,6);
+            float speed=order[beat]==i?.060f:.034f;
+            if(Reversing)speed*=.70f;
+            plan.stride=aim*speed*Mathf.Lerp(1,.73f,Mathf.Clamp01(Mathf.Abs(turn)/65));
+
+            // Limit body travel independently from the swing. A stretched support
+            // must not make the moving hind paw lose its entire step.
+            float fraction=1;
             foreach(var other in legs)
             {
                 if(other==l || other.phase!=0)continue;
-                if((Flat(other.anchor-rot*other.rest)-next).sqrMagnitude>.151f*.151f)
-                    valid=false;
+                var start=stance+Facing(stanceYaw)*Flat(other.rest);
+                var motion=stance+plan.stride+Facing(stanceYaw+plan.turn)*Flat(other.rest)-start;
+                var offset=start-Flat(other.anchor);
+                float radius2=Mathf.Max(reach*reach,offset.sqrMagnitude);
+                if((offset+motion*fraction).sqrMagnitude<=radius2 || motion.sqrMagnitude<1e-9f)continue;
+                float dot=Vector3.Dot(offset,motion);
+                float limit=(Mathf.Sqrt(dot*dot+motion.sqrMagnitude*(radius2-offset.sqrMagnitude))-dot)/motion.sqrMagnitude;
+                fraction=Mathf.Clamp(limit,0,fraction);
             }
-            if(valid)break;
-            fraction*=.5f;
+            plan.stride*=fraction;
+            plan.turn*=fraction;
+            plan.yaw=stanceYaw+aimAngle;
+            proposed=home+aim*(2.35f*speed);
+            proposed+=aim*Mathf.Max(0,.04f-Vector3.Dot(proposed-Flat(l.anchor),aim));
         }
-        if(fraction<.01f)fraction=0;
-        l.stride*=fraction;
-        l.turnStep*=fraction;
-        float lead=Mathf.Clamp(turn,-12,12);
-        l.landYaw=stanceYaw+lead;
-        Vector3 proposed=stance+2.35f*l.stride+Facing(l.landYaw)*l.rest;
-        // The rear feet sweep opposite the turn. Still put the moving paw
-        // ahead of its own footprint when beginning a turn.
-        proposed+=aim*Mathf.Max(0,.04f*fraction-Vector3.Dot(proposed-l.anchor,aim));
+        proposed=home+Vector3.ClampMagnitude(proposed-home,reach);
         proposed.y=l.anchor.y;
-        if(!Floor(proposed,out var target))
-        {
-            l.repeat=true;
-            l.landYaw=l.liftYaw;
-            return;
-        }
-        l.landing=target;
+        plan.valid=Floor(proposed,out plan.point,out plan.normal);
+        return plan;
     }
 
     void PlaceFoot(int i,float dt)
     {
         var l=legs[i];
-        // A rapid second press must not cancel the first landing.
-        if(l.phase==0 && (press[i] || held[i]))
+        l.flash=Mathf.Max(0,l.flash-dt/.15f);
+        if(l.phase==0 && l.edges.Count>0 && l.edges.Peek().down)
         {
-            press[i]=false;
+            l.startHeading=l.edges.Dequeue().heading;
             l.repeat=lastFoot==i;
-            l.released=false;
+            l.released=l.previewed=false;
             l.phase=1;
-            l.time=0;
+            l.time=l.flash=0;
             l.from=l.worldToe;
             l.liftYaw=l.yaw;
         }
-        if((l.phase==1 || l.phase==2) && !held[i] && !l.released)
+        if((l.phase==1 || l.phase==2) && !l.released && l.edges.Count>0 && !l.edges.Peek().down)
         {
+            // Freeze the target on release, even for a tap shorter than the lift.
             l.released=true;
-            l.releaseYaw=Heading;
+            float heading=l.edges.Dequeue().heading;
+            if(!l.previewed)l.plan=PlanLanding(i,l,heading);
         }
         l.time+=dt;
         if(l.phase==1)
@@ -382,10 +536,22 @@ public sealed class PawDrive : MonoBehaviour
             l.worldToe=Vector3.Lerp(l.from,l.anchor+Vector3.up*.12f,t);
             if(t>=1)l.phase=2;
         }
+        if(l.phase==2 && !l.released && l.previewed)
+        {
+            // Hover above the aim point, separating the lifted pads from the
+            // ground print in the rear camera. Keep clear of unsupported ledges.
+            var target=l.plan.valid?l.plan.point:l.anchor;
+            // When the chest or hips sink, leave room for the folded joints.
+            float restHeight=(body.position+body.rotation*l.rest).y;
+            float lift=Mathf.Clamp(.12f+restHeight-target.y,.052f,.12f);
+            l.worldToe=Vector3.MoveTowards(l.worldToe,target+Vector3.up*lift,dt*1.35f);
+            l.yaw=Mathf.MoveTowardsAngle(l.yaw,l.plan.valid?l.plan.yaw:l.liftYaw,300*dt);
+        }
         if(l.phase==2 && l.released)
         {
-            PlanLanding(i,l);
+            l.landing=l.plan.valid?l.plan.point:l.anchor;
             l.from=l.worldToe;
+            l.lowerYaw=l.yaw;
             l.phase=3;
             l.time=0;
         }
@@ -393,16 +559,18 @@ public sealed class PawDrive : MonoBehaviour
         {
             float t=Mathf.SmoothStep(0,1,l.time/.16f);
             l.worldToe=Vector3.Lerp(l.from,l.landing,t);
-            l.yaw=Mathf.LerpAngle(l.liftYaw,l.landYaw,t);
+            l.yaw=Mathf.LerpAngle(l.lowerYaw,l.plan.valid?l.plan.yaw:l.liftYaw,t);
             if(t>=1)
             {
                 l.phase=0;
                 l.anchor=l.landing;
-                if(!l.repeat)
+                l.plantedYaw=l.yaw;
+                if(l.plan.valid)l.flash=1;
+                if(l.plan.valid && !l.repeat)
                 {
                     lastFoot=i;
-                    stance+=l.stride;
-                    stanceYaw+=l.turnStep;
+                    stance+=l.plan.stride;
+                    if(!Reversing)stanceYaw+=l.plan.turn;
                     beat=order[beat]==i?(beat+1)%4:i==2?1:0;
                 }
             }
@@ -413,13 +581,54 @@ public sealed class PawDrive : MonoBehaviour
         toes[i].center=new Vector3(l.toe.x,l.rest.y+l.worldToe.y-l.anchor.y,l.toe.z);
     }
 
+    Vector3 Balance(float dt,Vector3 up)
+    {
+        // Weight each contact by how far the pad has lifted. A single raised
+        // paw shifts weight onto the other three. With an unsupported side or
+        // end the body pitches into the gap, then rights itself on touchdown.
+        Vector3 support=Vector3.zero;
+        float count=0;
+        foreach(var l in legs)
+        {
+            float weight=l.phase switch
+            {
+                0=>1f,
+                1=>1-Mathf.SmoothStep(0,1,l.time/.13f),
+                2=>0f,
+                _=>Mathf.SmoothStep(0,1,l.time/.16f)
+            };
+            count+=weight;
+            support+=Flat(l.worldToe)*weight;
+        }
+        var bias=Vector3.zero;
+        var shift=Vector3.zero;
+        if(!Crouching && count>.05f)
+        {
+            var center=support/count-stance;
+            float unstable=1-Mathf.InverseLerp(2,3,count);
+            float lean=Mathf.Lerp(.32f,-.60f,unstable);
+            bias=Vector3.ClampMagnitude(center*lean,.18f)*Mathf.Clamp01(4-count);
+            // Transfer body mass onto the support triangle without moving its feet.
+            shift=Vector3.ClampMagnitude(center*.26f,.028f)*Mathf.Clamp01(1-Mathf.Abs(3-count));
+        }
+        var target=(groundUp+bias).normalized;
+        var correction=Vector3.Cross(up,target);
+        float strength=Crouching?620:Mathf.Lerp(430,570,Mathf.Clamp01(count/4));
+        var rates=Flat(body.angularVelocity);
+        var torque=correction*strength-rates*27;
+        // Cap rotational speed during abrupt changes of support.
+        var limited=Vector3.ClampMagnitude(rates+torque*dt,2.4f);
+        body.AddTorque((limited-rates)/dt,ForceMode.Acceleration);
+        return shift;
+    }
+
     void FixedUpdate()
     {
         if(!active)return;
         float dt=Time.fixedDeltaTime;
         lockout-=dt;
         Grounded=lockout<=0 && body.linearVelocity.y<1.6f &&
-            (cameraSteered ? Floor(body.position+Vector3.up*.074f,out _) :
+            (cameraSteered ? Floor(body.position+Vector3.up*.074f,out _,out groundUp) :
              Physics.SphereCast(body.worldCenterOfMass+Vector3.up*.16f,.145f,Vector3.down,
                 out var hit,.415f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && hit.normal.y>.48f);
         grace=Grounded?.085f:grace-dt;
@@ -434,7 +643,10 @@ public sealed class PawDrive : MonoBehaviour
             var flat=Vector3.ProjectOnPlane(body.linearVelocity,Vector3.up);
             Vector3 desired;
             if(cameraSteered)
-                desired=Vector3.ClampMagnitude((stance-Flat(body.position))*12f,.62f);
+            {
+                var shift=Balance(dt,up);
+                desired=Vector3.ClampMagnitude((stance+shift-Flat(body.position))*12f,.62f);
+            }
             else
             {
                 float travel=Mathf.Min(advance,dt*.62f);
@@ -444,16 +656,12 @@ public sealed class PawDrive : MonoBehaviour
             body.AddForce((desired-flat)*Mathf.Min(1,dt*21),ForceMode.VelocityChange);
         }
         else advance=0;
-        // Gravity pitches the unsupported end. Straightened legs help right the body.
-        float support=(held[0]&&held[1])||(held[2]&&held[3])?0:1;
-        Vector3 correction=Vector3.Cross(up,Vector3.up);
-        float spring=Grounded?Mathf.Lerp(0,95,support):32;
-        if(cameraSteered && Grounded && support>0)
+        if(!cameraSteered || !Grounded)
         {
-            spring=550;
-            body.AddTorque(-Flat(body.angularVelocity)*24,ForceMode.Acceleration);
+            float support=(held[0]&&held[1])||(held[2]&&held[3])?0:1;
+            float spring=Grounded?95*support:32;
+            body.AddTorque(Vector3.Cross(up,Vector3.up)*spring,ForceMode.Acceleration);
         }
-        body.AddTorque(correction*spring,ForceMode.Acceleration);
         if(!release)return;
         release=false;
         if(grace>0)

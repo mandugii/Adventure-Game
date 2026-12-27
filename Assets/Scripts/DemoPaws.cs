@@ -32,11 +32,9 @@ public sealed class DemoPaws : MonoBehaviour
     }
     readonly Transform[] neck=new Transform[2];
     readonly Quaternion[] neutral=new Quaternion[2];
-    readonly PawTrace[] traces=new PawTrace[4];
+    PawTrace trace;
     float gaze, elevation;
-    int lookSide=1;
     Camera view;
-    const string Keys="EOWP";
     PawDrive drive;
     Transform root;
     Vector3 spawn;
@@ -76,13 +74,18 @@ public sealed class DemoPaws : MonoBehaviour
                 // Fit the ankle link into the cone reachable by the thigh and shin.
                 var distal=foot-end;
                 var line=wrist-hip;
+                // Flex the hock forward as the hips sink. Otherwise the ankle
+                // target can rise above the thigh and invert the knee.
+                float drop=Mathf.Clamp(-line.y-.055f,.01f,-distal.y);
+                var folded=Vector3.ProjectOnPlane(distal,Vector3.up).normalized*
+                    Mathf.Sqrt(Mathf.Max(0,distal.sqrMagnitude-drop*drop))-Vector3.up*drop;
                 float max=a+b-.001f;
                 float cos=(line.sqrMagnitude+distal.sqrMagnitude-max*max)/
                     Mathf.Max(.00001f,2*line.magnitude*distal.magnitude);
                 float cone=Mathf.Acos(Mathf.Clamp(cos,-1,1))*Mathf.Rad2Deg;
-                float adjustment=Mathf.Max(0,Vector3.Angle(distal,line)-cone);
-                tilt=Quaternion.RotateTowards(Quaternion.identity,
-                    Quaternion.FromToRotation(distal,line),adjustment);
+                float adjustment=Mathf.Max(0,Vector3.Angle(folded,line)-cone);
+                var fitted=Vector3.RotateTowards(folded,line,adjustment*Mathf.Deg2Rad,0);
+                tilt=Quaternion.FromToRotation(distal,fitted);
             }
             Vector3 goal=wrist-tilt*(foot-end);
             // Slide the shoulder as a cat reaches, keeping the wrist on the planted target.
@@ -94,10 +97,13 @@ public sealed class DemoPaws : MonoBehaviour
                 origin+=line.normalized*Mathf.Max(0,line.magnitude-a-b+.001f);
                 upper.position=root.TransformPoint(origin);
             }
-            Vector3 axis=(goal-origin).normalized;
+            var direction=goal-origin;
+            Vector3 axis=direction.sqrMagnitude<1e-8f?Vector3.down:direction.normalized;
             float span=Mathf.Clamp((goal-origin).magnitude,Mathf.Abs(a-b)+.0001f,a+b-.0001f);
             float along=(a*a-b*b+span*span)/(2*span);
-            Vector3 bend=Vector3.ProjectOnPlane(pole,axis).normalized;
+            Vector3 bend=Vector3.ProjectOnPlane(pole,axis);
+            if(bend.sqrMagnitude<1e-6f)bend=Vector3.Cross(axis,Vector3.right);
+            bend.Normalize();
             Vector3 joint=axis*along+bend*Mathf.Sqrt(Mathf.Max(0,a*a-along*along));
             upper.rotation=root.rotation*Quaternion.FromToRotation(knee-hip,joint)*upperRot;
             lower.rotation=root.rotation*Quaternion.FromToRotation(end-knee,axis*span-joint)*lowerRot;
@@ -143,10 +149,10 @@ public sealed class DemoPaws : MonoBehaviour
             var tip=Bone((i<2?"FrontPaw":"HindPaw")+(i%2==0?".L":".R"));
             limbs[i]=new Limb(root,tip,i<2);
             pads[i]=limbs[i].Pad;
-            traces[i]=new PawTrace(view,tip,cat,i<2);
         }
         drive=root.gameObject.AddComponent<PawDrive>();
         drive.Bind(root,cat,null,pads);
+        trace=new PawTrace(view,root,pads);
         drive.Begin(spawn);
         SetMouse(true);
     }
@@ -162,7 +168,7 @@ public sealed class DemoPaws : MonoBehaviour
     void OnDestroy()
     {
         if(Application.isPlaying)SetMouse(false);
-        foreach(var trace in traces)trace?.Dispose();
+        trace?.Dispose();
     }
 
     void Update()
@@ -190,12 +196,11 @@ public sealed class DemoPaws : MonoBehaviour
 
     void LateUpdate()
     {
-        float error=Mathf.DeltaAngle(root.eulerAngles.y,yaw);
-        // Cross the rear dead band before looking back over the other shoulder.
-        if(Mathf.Abs(error)<174)lookSide=error<0?-1:1;
-        float desired=lookSide*Mathf.Min(65,Mathf.Abs(error));
+        drive.RefreshAim();
+        float desired=drive.Reversing?0:Mathf.Clamp(drive.ViewAngle,-65,65);
         gaze=Mathf.MoveTowards(gaze,desired,345*Time.deltaTime);
-        elevation=Mathf.MoveTowards(elevation,Mathf.Clamp(pitch-26,-20,25),160*Time.deltaTime);
+        float headPitch=drive.Reversing?0:Mathf.Clamp(pitch-26,-20,25);
+        elevation=Mathf.MoveTowards(elevation,headPitch,160*Time.deltaTime);
         for(int i=0;i<neck.Length;i++)
         {
             neck[i].localRotation=neutral[i];
@@ -204,18 +209,18 @@ public sealed class DemoPaws : MonoBehaviour
             neck[i].rotation=root.rotation*offset*Quaternion.Inverse(root.rotation)*neck[i].rotation;
         }
         for(int i=0;i<4;i++)limbs[i].Pose(drive.Offset(i),drive.FootRotation(i));
-        var center=root.position+Vector3.up*.36f;
+        // Let the cat drop in frame instead of dragging the camera to the floor.
+        var center=root.position+Vector3.up*(.36f+drive.CrouchDepth*.7f);
         var look=Quaternion.Euler(pitch,yaw,0);
         transform.SetPositionAndRotation(center-look*Vector3.forward*distance,look);
-        for(int i=0;i<4;i++)traces[i].Show(drive.Highlight(i));
+        trace.Show(drive);
     }
 
     void OnGUI()
     {
         if(!drive)return;
-        for(int i=0;i<4;i++)
-            if(drive.Highlight(i))traces[i].Label(Keys[i]);
+        trace?.Draw();
         GUI.Box(new Rect((Screen.width-390)/2,Screen.height-46,390,34),
-            $"W   E   P   O      Next: {drive.NextKey}      Space: {drive.Charge:P0}      R: Reset");
+            $"A   W   F   E      Next: {drive.NextKey}      Space: {drive.Charge:P0}      R: Reset");
     }
 }
