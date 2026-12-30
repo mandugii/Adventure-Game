@@ -42,7 +42,7 @@ public sealed class DemoPaws : MonoBehaviour
     float yaw, pitch=26, distance=2.15f;
 
     // Calculate in the physics frame, independent of FBX axis conversion and bone roll.
-    sealed class Limb
+    internal sealed class Limb
     {
         readonly Transform root, upper, lower, hock, paw;
         readonly Vector3 hip, knee, end, foot, pole;
@@ -65,7 +65,7 @@ public sealed class DemoPaws : MonoBehaviour
             if(hock) hockRot=hock.rotation;
         }
 
-        public void Pose(Vector3 delta, Quaternion facing)
+        public void Pose(Vector3 delta, Quaternion facing, bool followHip=false)
         {
             var wrist=Pad+delta+Quaternion.Inverse(root.rotation)*facing*(foot-Pad);
             var tilt=Quaternion.identity;
@@ -90,6 +90,12 @@ public sealed class DemoPaws : MonoBehaviour
             Vector3 goal=wrist-tilt*(foot-end);
             // Slide the shoulder as a cat reaches, keeping the wrist on the planted target.
             Vector3 origin=root.InverseTransformPoint(upper.position);
+            if(hock && followHip)
+            {
+                var line=goal-hip;
+                origin=hip+line.normalized*Mathf.Clamp(line.magnitude-a-b+.001f,0,.08f);
+                upper.position=root.TransformPoint(origin);
+            }
             if(!hock)
             {
                 origin=hip+new Vector3(delta.x*.4f,0,delta.z*.7f);

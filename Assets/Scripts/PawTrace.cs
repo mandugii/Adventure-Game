@@ -1,6 +1,12 @@
 using UnityEngine;
 using UnityEngine.Rendering;
 
+public interface IPawMarkers
+{
+    bool Highlight(int i);
+    bool Marker(int i,out PawDrive.Landing plan,out float flash);
+}
+
 // Render the actual pad meshes and their flattened footprints in one shared
 // overlay. Omitting scene depth keeps the forepaws visible behind the torso.
 internal sealed class PawTrace
@@ -49,7 +55,7 @@ internal sealed class PawTrace
         commands.DrawMesh(mesh,Matrix4x4.identity,glow,0,0,properties);
     }
 
-    public void Show(PawDrive drive)
+    public void Show(IPawMarkers drive)
     {
         visible=false;
         if(SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null)return;

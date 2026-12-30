@@ -3,7 +3,7 @@ using UnityEngine.InputSystem;
 using System.Collections.Generic;
 
 // Shared step timing and physics for procedural and imported cats.
-public sealed class PawDrive : MonoBehaviour
+public sealed class PawDrive : MonoBehaviour, IPawMarkers
 {
     public Mesh[] halves;
     readonly Leg[] legs = new Leg[4];
