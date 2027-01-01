@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BlastRun.cs 한 줄씩 읽기 · Adventure Game</title>
+<style>
+*{box-sizing:border-box}html{scroll-padding-top:20px}body{margin:0;background:#f7f6f0;color:#212638;font:16px/1.75 system-ui,"Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}main{width:min(1430px,96%);margin:20px auto 64px}header{background:#211d34;color:#fffbf1;padding:clamp(20px,3vw,44px);border-radius:16px}header small,h2 small,.n,code{font-family:Consolas,monospace}header small{color:#79e7bd;letter-spacing:.1em}h1{font-size:clamp(25px,4vw,40px);letter-spacing:-.04em;margin:6px 0 10px}a{color:#06634e;text-underline-offset:4px;text-decoration-thickness:1px}header a{color:#ffda57}nav{display:flex;gap:6px;flex-wrap:wrap;margin:15px 0}nav a{padding:4px 12px;border:1px solid #cfcdc6;border-radius:30px;text-decoration:none;background:white;color:#272038;font-weight:600;font-size:14px}nav a:hover,nav a:focus{background:#ffda57}.flow{display:flex;flex-wrap:wrap;gap:7px;margin:20px 0 0}.flow a{background:#38334c;padding:6px 10px;border-radius:6px;text-decoration:none;font-weight:bold;font-size:15px}.flow a:hover{text-decoration:underline}.example{padding:12px 24px;background:#e0f4e9;border-radius:10px}.example p{margin:6px 0}h2{display:flex;gap:15px;align-items:center;background:#282339;color:white;font-size:19px;margin:28px 0 0;padding:12px 18px;border-radius:10px 10px 0 0}h2 small{color:#ffdc66}h2 a{color:#ded9ea;font-size:13px;margin-left:auto;white-space:nowrap}.line{display:grid;grid-template-columns:54px minmax(0,46fr) minmax(0,54fr);background:#fff;border-bottom:1px solid #ebe9e4}.n{padding:14px 9px 12px 0;text-align:right;text-decoration:none;color:#6b6c76;font-size:14px}code{font-size:14px;line-height:1.62;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-all;color:#272256;padding:14px 12px 12px 0}.msg{padding:12px 18px;border-left:1px solid #eee;letter-spacing:-.01em}.brace .msg,.brace code,.brace .n{padding-block:4px;color:#747583;font-size:13px}.key{background:#fff5cc;box-shadow:inset 4px 0 #f0b72e}.comment code{color:#2f7363}.blank{height:6px} .line:hover{background:#eff8f2}.line:target,h2:target{box-shadow:inset 0 0 0 3px #168262}.line:target{background:#d1f7e7}footer{padding:20px 0}footer a{margin-right:14px}@media(max-width:920px){.line{grid-template-columns:42px minmax(0,1fr)}.msg{grid-column:2;padding:0 10px 14px 0;border:0}code{padding-bottom:4px;white-space:normal}.brace{grid-template-columns:42px 22px 1fr}.brace .msg{grid-column:3}.example{padding:10px 14px}h2{font-size:16px;gap:8px}}@media print{.line,h2{break-inside:avoid}h2{break-after:avoid}body{font-size:11pt}nav,h2 a{display:none}*{print-color-adjust:exact}}
+</style></head>
+<body><main id="top">
+<header><small>ADVENTURE GAME &nbsp; / &nbsp; UNITY · C# &nbsp; / &nbsp; 238 LINES</small>
+<h1>BlastRun.cs 한 줄씩 읽기</h1>
+<div>고양이는 카메라 근처에 두고, 달린 거리만큼 길을 뒤로 보내. 폭발이 얼마나 따라왔는지는 <b>lead</b> 하나로 기억해.</div>
+<p>첫 번째로 볼 곳은 스페이스를 한 번 누른 직후야. 아래 순서대로 눌러 보면 한 프레임 안에서 어떤 함수가 어떤 함수를 부르는지 따라갈 수 있어.</p>
+<div class="flow"><a href="#L77">① 입력 연결</a><a href="#L99">② 누른 횟수</a><a href="#L154">③ 출발 확인</a><a href="#L163">④ 거리 계산 요청</a><a href="#L122">⑤ 가속</a><a href="#L116">⑥ 감속</a><a href="#L165">⑦ 생존 판정</a><a href="#L191">⑧ 길 이동</a></div></header>
+<nav><a href="#S1">설정</a><a href="#S36">게임 규칙</a><a href="#S64">초기화</a><a href="#S88">입력</a><a href="#S113">이동</a><a href="#S141">레벨업</a><a href="#S151">생존 판정</a><a href="#S182">표정과 길</a><a href="#S193">카메라</a><a href="#S206">UI</a><a href="#S212">소리</a><a href="#S230">정리</a></nav>
+<div class="example"><p><b>첫 0.1초를 아주 느리게 보면</b>　레벨 1, 간격 5m에서 한 번 누르고 추가 입력이 없다고 해 보자. 고양이의 속도는 0에서 1.18m/s까지 뛰었다가 약 1.00m/s로 내려가. 그동안 고양이는 약 0.109m, 폭발은 0.165m 이동해. 남은 간격은 약 4.944m야. 한 번 누르고 멈추면 폭발이 좁혀 오는 이유야.</p>
+<p><b>레벨 2에서 달라지는 점</b>　초당 자동 입력 1회가 장기 평균 속도에 약 0.715m/s를 더해. <a href="#L54">54줄</a>에서 폭발도 0.715 + 0.075만큼 빨라져. 폭발 속도는 약 2.44m/s로 올라가고, 간격을 유지하는 데 필요한 수동 연타는 조금 늘어.</p></div>
+<p>왼쪽은 <a href="../Assets/Scripts/BlastRun.cs">원본 소스</a>의 줄 번호와 코드, 오른쪽은 해설이야. 좁은 화면에선 설명이 코드 아래로 와. 노란 줄부터 읽고, 줄 번호를 누르면 그 줄을 강조해. Ctrl+F로 변수 이름을 찾아도 돼.</p>
+<p><b>문법 한눈에 보기</b>　= 는 값 저장, == 는 같은지 확인, != 는 다른지 확인, ++ 는 1 증가, += 는 더해 저장이야. 함수 이름 뒤의 괄호에는 전달할 값을 넣어. //는 주석, 중괄호는 범위, 세미콜론은 문장의 끝을 표시해.</p>
+<h2 id="S1"><small>001</small>스크립트와 카메라<a href="#top">↑ 목차</a></h2><div id="L1" class="line "><a class="n" href="#L1">1</a><code>using UnityEngine;</code><div class="msg">Unity의 기본 기능을 이 파일에서 짧은 이름으로 쓸 수 있게 해. 아래의 Camera, Transform, Mathf 등이 여기에 속해.</div></div>
+<div id="L2" class="line "><a class="n" href="#L2">2</a><code>using UnityEngine.InputSystem;</code><div class="msg">Unity의 Input System을 가져와. 키보드 입력을 다룰 InputAction은 여기 있어.</div></div>
+<div id="L3" class="blank"></div>
+<div id="L4" class="line comment"><a class="n" href="#L4">4</a><code>// The cat stays at the origin. Move the road by the distance travelled,</code><div class="msg">// 뒤는 사람이 읽는 주석이야. 고양이를 중심에 두고 달린 거리만큼 길을 뒤로 보낸다는 뜻이야.</div></div>
+<div id="L5" class="line comment"><a class="n" href="#L5">5</a><code>// and move the blast by the difference between the two speeds.</code><div class="msg">폭발은 고양이와 폭발의 이동 거리 차이로 접근해. 실제 계산은 <a href="#L165">165줄</a>에 있어.</div></div>
+<div id="L6" class="line "><a class="n" href="#L6">6</a><code>[RequireComponent(typeof(Camera))]</code><div class="msg">이 컴포넌트를 붙일 때 같은 게임 오브젝트에 Camera가 필요하다고 Unity에 알려줘. <a href="#L66">66줄</a>에서 그 카메라를 가져와.</div></div>
+<div id="L7" class="line "><a class="n" href="#L7">7</a><code>public sealed class BlastRun : MonoBehaviour</code><div class="msg">BlastRun이라는 컴포넌트를 정의해. public은 다른 코드에서 접근 가능, sealed는 이 클래스를 상속해 새 클래스를 만들 수 없다는 뜻이야. MonoBehaviour를 상속해서 Unity가 Awake, Update 등을 호출할 수 있어.</div></div>
+<div id="L8" class="line brace"><a class="n" href="#L8">8</a><code>{</code><div class="msg">여기서부터 마지막 <a href="#L238">238줄</a>까지가 BlastRun의 내용이야. 중괄호 한 쌍은 코드의 범위를 구분해.</div></div>
+<div id="L9" class="line "><a class="n" href="#L9">9</a><code>    public Transform cat;</code><div class="msg">고양이의 위치·회전·크기와 자식 계층에 접근할 Transform을 담아. 씬에서 연결한 고양이를 <a href="#L73">73줄</a>에 넘겨.</div></div>
+<div id="L10" class="line "><a class="n" href="#L10">10</a><code>    public BlastRoad road;</code><div class="msg">길과 폭발을 그리는 BlastRoad 컴포넌트를 참조해. 직접 움직이는 명령은 <a href="#L191">191줄</a>에서 내려.</div></div>
+<h2 id="S11"><small>011</small>고양이와 폭발 설정<a href="#top">↑ 목차</a></h2><div id="L11" class="line "><a class="n" href="#L11">11</a><code>    [Header("Cat")]</code><div class="msg">Inspector에서 아래 설정들을 Cat이라는 제목 아래 모아 보여줘. 이 줄은 게임 속도에 영향을 주지 않아.</div></div>
+<div id="L12" class="line "><a class="n" href="#L12">12</a><code>    [Tooltip("스페이스를 한 번 누를 때 더해지는 속도")]</code><div class="msg">Inspector에서 다음 속성에 마우스를 올렸을 때 보일 설명이야. Tooltip은 아래 필드에 붙어.</div></div>
+<div id="L13" class="line "><a class="n" href="#L13">13</a><code>    [Range(.3f, 3)] public float tapBoost = 1.18f;</code><div class="msg">한 번 누르면 속도에 1.18m/s를 더해. float는 소수를 담고 숫자 끝 f는 float 표시야. Range는 Inspector의 슬라이더 범위를 0.3~3으로 정해.</div></div>
+<div id="L14" class="line "><a class="n" href="#L14">14</a><code>    [Tooltip("클수록 빠르게 감속")]</code><div class="msg">다음 변수 drag의 의미를 설명하는 툴팁이야.</div></div>
+<div id="L15" class="line "><a class="n" href="#L15">15</a><code>    [Range(.5f, 4)] public float drag = 1.65f;</code><div class="msg">감속 계수야. 1.65면 새 입력 없이 1초를 보냈을 때 직전 속도의 약 19%가 남아. 낮추면 관성이 오래가.</div></div>
+<div id="L16" class="line "><a class="n" href="#L16">16</a><code>    [Range(3, 12)] public float topSpeed = 7;</code><div class="msg">기본 속도 상한은 7m/s야. <a href="#L55">55줄</a>에서 자동 입력분이 더해지므로 높은 레벨에서는 7을 넘을 수 있어.</div></div>
+<div id="L17" class="line "><a class="n" href="#L17">17</a><code>    [Tooltip("달릴 때 다리 회전 속도 배율")]</code><div class="msg">다음 설정이 다리 움직임의 빠르기를 바꾼다고 알려줘.</div></div>
+<div id="L18" class="line "><a class="n" href="#L18">18</a><code>    [Range(.4f, 2)] public float legTempo = 1;</code><div class="msg">다리 애니메이션 배율이야. 1이 기본이고 2면 다리를 두 배 빠르게 움직여. 생존 거리 계산에는 쓰이지 않아.</div></div>
+<div id="L19" class="line "><a class="n" href="#L19">19</a><code>    [Tooltip("폭발이 이 거리 안에 들어오면 눈을 좁히고, 절반 거리에서 집중 표정이 됩니다 (m)")]</code><div class="msg">폭발과의 거리에 따라 고양이 눈이 어떻게 바뀌는지 설명해.</div></div>
+<div id="L20" class="line "><a class="n" href="#L20">20</a><code>    [Range(.5f, 5f)] public float focusDistance = 2.5f;</code><div class="msg">기본 2.5m부터 눈을 좁히고 1.25m에서 최대 집중을 요청해. 실제 눈꺼풀 회전은 BlastRunner가 맡아.</div></div>
+<div id="L21" class="line "><a class="n" href="#L21">21</a><code>    [Header("Explosion")]</code><div class="msg">Inspector에 Explosion 설정 묶음을 만들어.</div></div>
+<div id="L22" class="line "><a class="n" href="#L22">22</a><code>    [Range(2, 12)] public float startingLead = 5;</code><div class="msg">시작할 때 폭발보다 5m 앞서 있어. 간격의 최대치도 이 값에 따라 변해. 기본 최대치는 5 × 1.45 = 7.25m야.</div></div>
+<div id="L23" class="line "><a class="n" href="#L23">23</a><code>    [Range(.5f, 5)] public float blastSpeed = 1.65f;</code><div class="msg">레벨 1의 폭발 속도야. 초당 1.65m씩 따라와. 이 값도 <a href="#L54">54줄</a>에서 레벨 보정이 붙어.</div></div>
+<div id="L24" class="line "><a class="n" href="#L24">24</a><code>    [Tooltip("자동 입력으로 늘어난 속도에 더해 레벨마다 폭발이 더 빨라지는 양 (m/s)")]</code><div class="msg">자동 입력으로 상쇄되는 속도 외에 추가되는 난이도를 설명해.</div></div>
+<div id="L25" class="line "><a class="n" href="#L25">25</a><code>    [Range(0, .25f)] public float blastAcceleration = .075f;</code><div class="msg">레벨이 한 번 오를 때마다 폭발이 추가로 0.075m/s 더 빨라져. 이름에 Acceleration이 있지만 매초 더하는 값은 아니야.</div></div>
+<div id="L26" class="line "><a class="n" href="#L26">26</a><code>    [Range(0, 1)] public float volume = .6f;</code><div class="msg">효과음 볼륨의 기준값을 0.6으로 둬. 낮추면 이 스크립트의 발소리와 폭발음이 함께 작아져.</div></div>
+<div id="L27" class="blank"></div>
+<h2 id="S28"><small>028</small>레벨업 설정<a href="#top">↑ 목차</a></h2><div id="L28" class="line "><a class="n" href="#L28">28</a><code>    [Header("Level up")]</code><div class="msg">Inspector에서 레벨 관련 설정을 모아 보여줘.</div></div>
+<div id="L29" class="line "><a class="n" href="#L29">29</a><code>    [Tooltip("레벨 2에 도달하는 데 필요한 점수")]</code><div class="msg">다음 설정이 첫 레벨업 조건임을 알려줘.</div></div>
+<div id="L30" class="line "><a class="n" href="#L30">30</a><code>    [Min(100)] public int firstLevelXP = 400;</code><div class="msg">첫 레벨업에는 400점이 필요해. int는 정수형이고 Min은 Inspector에서 넣을 수 있는 최소값을 100으로 정해.</div></div>
+<div id="L31" class="line "><a class="n" href="#L31">31</a><code>    [Tooltip("다음 레벨에 추가로 필요한 점수")]</code><div class="msg">다음 값이 레벨마다 추가로 요구하는 점수라는 뜻이야.</div></div>
+<div id="L32" class="line "><a class="n" href="#L32">32</a><code>    [Min(0)] public int extraXPPerLevel = 120;</code><div class="msg">다음 레벨업 비용이 120점씩 늘어나. 400점, 520점, 640점 순이라 누적 920점에 레벨 3이 돼.</div></div>
+<div id="L33" class="line "><a class="n" href="#L33">33</a><code>    [Tooltip("레벨이 오를 때마다 초당 자동으로 누르는 횟수가 늘어납니다")]</code><div class="msg">아래 숫자는 현재 자동 입력 횟수와 구분해. 레벨이 한 번 오를 때 늘어나는 양이야.</div></div>
+<div id="L34" class="line "><a class="n" href="#L34">34</a><code>    [Range(1, 5)] public int autoTapsPerLevel = 1;</code><div class="msg">기본 설정은 레벨업마다 초당 자동 입력 1회 추가야. Inspector에서는 1~5 사이로 바꿀 수 있어.</div></div>
+<div id="L35" class="blank"></div>
+<h2 id="S36"><small>036</small>이번 판의 상태와 기록<a href="#top">↑ 목차</a></h2><div id="L36" class="line "><a class="n" href="#L36">36</a><code>    enum State { Ready, Running, Caught }</code><div class="msg">enum은 정해진 값 중 하나를 쓰는 자료형이야. 여기선 대기, 달리는 중, 잡힘이라는 세 가지 이름을 붙였어.</div></div>
+<div id="L37" class="line "><a class="n" href="#L37">37</a><code>    State state;</code><div class="msg">현재 상태를 기억해. 별도로 값을 넣지 않았으므로 처음엔 숫자 0에 해당하는 첫 항목 Ready야.</div></div>
+<div id="L38" class="line "><a class="n" href="#L38">38</a><code>    const string RecordKey = "BlastRun.Best";</code><div class="msg">최고 기록을 저장하고 불러올 때 같은 이름을 쓰도록 문자열 상수를 만들었어. const는 실행 중 바꿀 수 없어.</div></div>
+<div id="L39" class="line "><a class="n" href="#L39">39</a><code>    float distance, lead, elapsed, impact, pulse, autoPhase, levelFlash;</code><div class="msg">distance는 누적 거리(m), lead는 남은 간격(m), elapsed는 생존 시간(초), impact는 잡힌 뒤 지난 시간(초)이야. pulse는 수동 입력 강조, autoPhase는 다음 자동 입력까지 채운 비율, levelFlash는 레벨업 표시의 남은 시간이야.</div></div>
+<div id="L40" class="line "><a class="n" href="#L40">40</a><code>    int taps, best, levelStartScore;</code><div class="msg">taps는 아직 처리 안 한 수동 입력 수, best는 역대 최고 점수, levelStartScore는 현재 레벨에 진입한 누적 점수 기준이야.</div></div>
+<div id="L41" class="line "><a class="n" href="#L41">41</a><code>    bool record;</code><div class="msg">bool은 참 또는 거짓을 저장해. 이번 판이 최고 기록을 넘었는지 표시할 때 써.</div></div>
+<div id="L42" class="blank"></div>
+<h2 id="S43"><small>043</small>점수와 속도를 구하는 식<a href="#top">↑ 목차</a></h2><div id="L43" class="line "><a class="n" href="#L43">43</a><code>    public int Level { get; private set; } = 1;</code><div class="msg">현재 레벨을 1로 시작해. get은 값을 읽는 기능이고 private set은 이 클래스 안에서만 값을 바꿀 수 있다는 뜻이야.</div></div>
+<div id="L44" class="line key"><a class="n" href="#L44">44</a><code>    public int AutoRate =&gt; (Level - 1) * autoTapsPerLevel;</code><div class="msg">=&gt; 오른쪽 식을 읽을 때마다 계산해. 기본 설정에서 레벨 1은 0회/초, 레벨 4는 3회/초야.</div></div>
+<div id="L45" class="line "><a class="n" href="#L45">45</a><code>    public float Speed { get; private set; }</code><div class="msg">현재 속도를 m/s로 저장해. 바깥에서는 읽을 수 있고 BlastRun 안에서만 변경할 수 있어. 처음 값은 0이야.</div></div>
+<div id="L46" class="line "><a class="n" href="#L46">46</a><code>    public float Gap =&gt; lead;</code><div class="msg">다른 스크립트가 Gap을 읽으면 내부 변수 lead를 돌려줘. HUD에서 폭발 접근 경고를 띄울 때 써.</div></div>
+<div id="L47" class="line "><a class="n" href="#L47">47</a><code>    public int Score =&gt; Mathf.FloorToInt(elapsed * 100 + distance * 10);</code><div class="msg">생존 1초당 100점, 이동 1m당 10점을 합쳐 소수점 아래를 버려. 3초간 5.2m 달렸다면 352점이야.</div></div>
+<div id="L48" class="line "><a class="n" href="#L48">48</a><code>    public int LevelXP =&gt; Score - levelStartScore;</code><div class="msg">현재 레벨에서 모은 점수야. 403점으로 레벨 2가 됐다면 403에서 400을 빼서 3점이 남아.</div></div>
+<div id="L49" class="line "><a class="n" href="#L49">49</a><code>    public int RequiredXP =&gt; firstLevelXP + (Level - 1) * extraXPPerLevel;</code><div class="msg">지금 레벨을 통과하는 데 필요한 점수야. 레벨 2에서는 400 + 1 × 120 = 520이야.</div></div>
+<div id="L50" class="blank"></div>
+<div id="L51" class="line comment"><a class="n" href="#L51">51</a><code>    // Exponential drag gives one uncapped tap a total travel of tapBoost / drag.</code><div class="msg">감속만 있고 속도 제한에 걸리지 않을 때 한 번의 입력이 장기적으로 기여하는 거리는 tapBoost ÷ drag라는 설명이야.</div></div>
+<div id="L52" class="line comment"><a class="n" href="#L52">52</a><code>    // Raise both speeds by the automatic contribution, keeping manual taps useful.</code><div class="msg">그 거리를 바탕으로 자동 입력이 돕는 만큼 폭발도 빨라지게 만든 이유를 적었어.</div></div>
+<div id="L53" class="line key"><a class="n" href="#L53">53</a><code>    float AutoSpeed =&gt; AutoRate * tapBoost / drag;</code><div class="msg">자동 입력에 해당하는 평균 속도를 계산해. 초당 1회면 약 0.715m/s야. 실제 순간 속도는 <a href="#L135">135줄</a>에서 한 번씩 튀어 올라.</div></div>
+<div id="L54" class="line key"><a class="n" href="#L54">54</a><code>    public float WaveSpeed =&gt; blastSpeed + AutoSpeed + (Level - 1) * blastAcceleration;</code><div class="msg">폭발 속도 = 기본 속도 + 자동 입력의 평균 속도 + 레벨별 추가 속도야. 레벨 2에서는 1.65 + 0.715 + 0.075 ≈ 2.44m/s야.</div></div>
+<div id="L55" class="line "><a class="n" href="#L55">55</a><code>    public float SpeedLimit =&gt; topSpeed + AutoSpeed;</code><div class="msg">고양이의 최고 속도도 자동 입력분만큼 올려. 레벨 2에서 약 7.715m/s야.</div></div>
+<div id="L56" class="blank"></div>
+<h2 id="S57"><small>057</small>다른 스크립트와 소리<a href="#top">↑ 목차</a></h2><div id="L57" class="line "><a class="n" href="#L57">57</a><code>    InputAction space;</code><div class="msg">스페이스 입력을 관리할 객체의 자리를 만들어. 실제 생성은 <a href="#L76">76줄</a>이야.</div></div>
+<div id="L58" class="line "><a class="n" href="#L58">58</a><code>    BlastRunner runner;</code><div class="msg">고양이 달리기와 표정을 제어할 BlastRunner를 담아.</div></div>
+<div id="L59" class="line "><a class="n" href="#L59">59</a><code>    readonly BlastHUD hud = new();</code><div class="msg">점수·게이지 등을 그릴 BlastHUD를 즉시 만들어. new()는 새 객체를 만들고 readonly는 나중에 이 필드에 다른 객체를 다시 넣는 것을 제한해.</div></div>
+<div id="L60" class="line "><a class="n" href="#L60">60</a><code>    AudioSource rumble, effects;</code><div class="msg">계속 들리는 폭발 저음과 순간적으로 나는 효과음을 따로 재생할 두 개의 AudioSource야.</div></div>
+<div id="L61" class="line "><a class="n" href="#L61">61</a><code>    AudioClip boom, step;</code><div class="msg">재생할 소리 데이터 두 개를 담아. boom은 잡힐 때, step은 스페이스를 누를 때 사용해.</div></div>
+<div id="L62" class="line "><a class="n" href="#L62">62</a><code>    Camera view;</code><div class="msg">이 스크립트가 붙은 카메라를 보관해. <a href="#L194">194줄</a>에서 화면 비율을 읽을 때 사용해.</div></div>
+<div id="L63" class="blank"></div>
+<h2 id="S64"><small>064</small>Awake · 처음 준비하기<a href="#top">↑ 목차</a></h2><div id="L64" class="line "><a class="n" href="#L64">64</a><code>    void Awake()</code><div class="msg">Unity가 이 컴포넌트를 처음 초기화할 때 부르는 함수야. void는 호출한 쪽에 돌려주는 값이 없다는 뜻이야.</div></div>
+<div id="L65" class="line brace"><a class="n" href="#L65">65</a><code>    {</code><div class="msg">Awake 초기화 시작 · <a href="#L86">86줄</a>에서 닫혀.</div></div>
+<div id="L66" class="line "><a class="n" href="#L66">66</a><code>        view = GetComponent&lt;Camera&gt;();</code><div class="msg">같은 게임 오브젝트에 붙어 있는 Camera를 가져와 view에 저장해.</div></div>
+<div id="L67" class="line "><a class="n" href="#L67">67</a><code>        if (!cat || !road)</code><div class="msg">!는 없거나 거짓, ||는 둘 중 하나라도 참이라는 뜻이야. 고양이나 길 중 하나라도 연결되지 않았는지 확인해.</div></div>
+<div id="L68" class="line brace"><a class="n" href="#L68">68</a><code>        {</code><div class="msg">연결 누락 처리 시작 · <a href="#L72">72줄</a>에서 닫혀.</div></div>
+<div id="L69" class="line "><a class="n" href="#L69">69</a><code>            Debug.LogError("Blast Run needs the scene cat and Route 09 references.", this);</code><div class="msg">연결이 빠졌으면 Console에 오류를 남겨. this는 현재 BlastRun 컴포넌트를 가리켜서 오류가 난 대상을 찾는 데 도움이 돼.</div></div>
+<div id="L70" class="line "><a class="n" href="#L70">70</a><code>            enabled = false;</code><div class="msg">이 컴포넌트를 비활성화해. 이후 Update가 실행돼 연결되지 않은 대상을 건드리는 일을 막아.</div></div>
+<div id="L71" class="line "><a class="n" href="#L71">71</a><code>            return;</code><div class="msg">여기서 Awake를 즉시 끝내. 아래 초기화 코드는 실행하지 않아.</div></div>
+<div id="L72" class="line brace"><a class="n" href="#L72">72</a><code>        }</code><div class="msg">연결 누락 처리 끝 · <a href="#L68">68줄</a>에서 열렸어.</div></div>
+<div id="L73" class="line "><a class="n" href="#L73">73</a><code>        runner = new BlastRunner(cat);</code><div class="msg">cat을 넘겨 고양이 애니메이션을 처리할 객체를 만들어. BlastRunner는 이때 필요한 뼈와 눈꺼풀을 찾아 둬.</div></div>
+<div id="L74" class="line "><a class="n" href="#L74">74</a><code>        best = PlayerPrefs.GetInt(RecordKey, 0);</code><div class="msg">기기에 저장된 최고 점수를 읽어. 해당 키가 아직 없으면 두 번째 인수인 0을 사용해.</div></div>
+<div id="L75" class="line "><a class="n" href="#L75">75</a><code>        lead = startingLead;</code><div class="msg">지금 폭발과의 간격을 시작 간격으로 맞춰. 대기 화면에도 이 값이 쓰여.</div></div>
+<div id="L76" class="line "><a class="n" href="#L76">76</a><code>        space = new InputAction("Sprint", InputActionType.Button, "&lt;Keyboard&gt;/space");</code><div class="msg">키보드 스페이스에 Sprint라는 버튼 액션을 만들어. Sprint는 이 코드에서 지은 이름이야.</div></div>
+<div id="L77" class="line "><a class="n" href="#L77">77</a><code>        space.performed += Press;</code><div class="msg">버튼 입력이 성립하면 Press를 호출하도록 등록해. 여기서 +=는 함수를 이벤트에 연결한다는 뜻이야. 지금 바로 Press를 실행하지는 않아.</div></div>
+<div id="L78" class="line "><a class="n" href="#L78">78</a><code>        rumble = gameObject.AddComponent&lt;AudioSource&gt;();</code><div class="msg">카메라 게임 오브젝트에 지속적인 저음을 재생할 AudioSource를 추가해.</div></div>
+<div id="L79" class="line "><a class="n" href="#L79">79</a><code>        effects = gameObject.AddComponent&lt;AudioSource&gt;();</code><div class="msg">같은 오브젝트에 발소리와 충돌음을 위한 AudioSource를 하나 더 만들어.</div></div>
+<div id="L80" class="line "><a class="n" href="#L80">80</a><code>        rumble.clip = Noise("Shock front", 2, 0);</code><div class="msg"><a href="#L212">212줄</a>의 Noise로 2초짜리 저음을 만들어 넣어. 마지막 값 0은 시간에 따라 소리가 줄어드는 효과를 끈 거야.</div></div>
+<div id="L81" class="line "><a class="n" href="#L81">81</a><code>        boom = Noise("Impact", 1.1f, 4);</code><div class="msg">1.1초짜리 충돌음을 만들어. 감쇠값 4를 줘서 점점 작아져.</div></div>
+<div id="L82" class="line "><a class="n" href="#L82">82</a><code>        step = Noise("Paw", .08f, 38);</code><div class="msg">0.08초짜리 발소리를 만들어. 감쇠값이 38이라 훨씬 빨리 사라져.</div></div>
+<div id="L83" class="line "><a class="n" href="#L83">83</a><code>        rumble.loop = true;</code><div class="msg">저음 클립이 끝나면 처음부터 다시 재생해.</div></div>
+<div id="L84" class="line "><a class="n" href="#L84">84</a><code>        rumble.volume = 0;</code><div class="msg">첫 볼륨은 0으로 해 둬. 대기 중에는 저음이 들리지 않아.</div></div>
+<div id="L85" class="line "><a class="n" href="#L85">85</a><code>        rumble.Play();</code><div class="msg">저음을 재생하기 시작해. 실제로 들리는 크기는 <a href="#L185">185줄</a>에서 매 프레임 조정해.</div></div>
+<div id="L86" class="line brace"><a class="n" href="#L86">86</a><code>    }</code><div class="msg">Awake 초기화 끝 · <a href="#L65">65줄</a>에서 열렸어.</div></div>
+<div id="L87" class="blank"></div>
+<h2 id="S88"><small>088</small>Press · 스페이스를 누른 순간<a href="#top">↑ 목차</a></h2><div id="L88" class="line "><a class="n" href="#L88">88</a><code>    void OnEnable() =&gt; space?.Enable();</code><div class="msg">컴포넌트가 활성화될 때 스페이스 입력을 켜. ?.는 space가 만들어져 있을 때만 Enable을 실행하라는 뜻이야.</div></div>
+<div id="L89" class="blank"></div>
+<div id="L90" class="line "><a class="n" href="#L90">90</a><code>    void OnDisable()</code><div class="msg">Unity가 컴포넌트를 비활성화할 때 호출해.</div></div>
+<div id="L91" class="line brace"><a class="n" href="#L91">91</a><code>    {</code><div class="msg">OnDisable 비활성화 시작 · <a href="#L94">94줄</a>에서 닫혀.</div></div>
+<div id="L92" class="line "><a class="n" href="#L92">92</a><code>        space?.Disable();</code><div class="msg">스페이스 입력 수신을 꺼. 초기화 실패로 space가 없더라도 안전하게 건너뛰어.</div></div>
+<div id="L93" class="line "><a class="n" href="#L93">93</a><code>        taps = 0;</code><div class="msg">다른 시점에 오래된 입력이 튀어나오지 않도록 미처리 입력 수를 비워.</div></div>
+<div id="L94" class="line brace"><a class="n" href="#L94">94</a><code>    }</code><div class="msg">OnDisable 비활성화 끝 · <a href="#L91">91줄</a>에서 열렸어.</div></div>
+<div id="L95" class="blank"></div>
+<div id="L96" class="line comment"><a class="n" href="#L96">96</a><code>    // Button actions perform once per press, even when Space stays down.</code><div class="msg">이 버튼은 누른 순간 한 번 처리하고 계속 들고 있어도 반복 입력되지 않는다는 주석이야.</div></div>
+<div id="L97" class="line "><a class="n" href="#L97">97</a><code>    void Press(InputAction.CallbackContext context)</code><div class="msg">입력이 들어오면 <a href="#L77">77줄</a>에 등록된 이 함수가 실행돼. context에는 입력 정보가 담기지만 현재는 따로 읽지 않아.</div></div>
+<div id="L98" class="line brace"><a class="n" href="#L98">98</a><code>    {</code><div class="msg">Press 입력 확인 시작 · <a href="#L100">100줄</a>에서 닫혀.</div></div>
+<div id="L99" class="line key"><a class="n" href="#L99">99</a><code>        if (state != State.Caught || impact &gt;= 1.15f) taps++;</code><div class="msg">잡힌 상태가 아니거나 잡힌 지 1.15초가 지났다면 taps를 1 늘려. 이때는 아직 속도를 바꾸지 않아. 게임 오버 직후의 연타로 바로 재시작되는 걸 막아.</div></div>
+<div id="L100" class="line brace"><a class="n" href="#L100">100</a><code>    }</code><div class="msg">Press 입력 확인 끝 · <a href="#L98">98줄</a>에서 열렸어.</div></div>
+<div id="L101" class="blank"></div>
+<h2 id="S102"><small>102</small>StartRun · 출발과 재시작<a href="#top">↑ 목차</a></h2><div id="L102" class="line "><a class="n" href="#L102">102</a><code>    void StartRun()</code><div class="msg">첫 출발과 재시작이 공통으로 사용하는 초기화 함수야.</div></div>
+<div id="L103" class="line brace"><a class="n" href="#L103">103</a><code>    {</code><div class="msg">StartRun 한 판 초기화 시작 · <a href="#L111">111줄</a>에서 닫혀.</div></div>
+<div id="L104" class="line "><a class="n" href="#L104">104</a><code>        state = State.Running;</code><div class="msg">게임 상태를 Running으로 바꿔. 이제 <a href="#L161">161줄</a>의 달리기 계산을 실행할 수 있어.</div></div>
+<div id="L105" class="line "><a class="n" href="#L105">105</a><code>        Level = 1;</code><div class="msg">레벨을 1로 되돌려. <a href="#L44">44줄</a>에서 계산하는 자동 입력은 그 즉시 0이 돼.</div></div>
+<div id="L106" class="line "><a class="n" href="#L106">106</a><code>        levelStartScore = 0;</code><div class="msg">레벨 시작 기준 점수도 0으로 돌려.</div></div>
+<div id="L107" class="line "><a class="n" href="#L107">107</a><code>        Speed = elapsed = distance = impact = autoPhase = levelFlash = 0;</code><div class="msg">오른쪽 끝의 0을 왼쪽으로 차례로 대입해. 속도, 시간, 거리, 충돌 시간, 자동 입력 진행률, 레벨업 표시 시간을 모두 비워. 출발시킨 taps는 남겨 둬.</div></div>
+<div id="L108" class="line "><a class="n" href="#L108">108</a><code>        lead = startingLead;</code><div class="msg">폭발과의 거리를 처음 값으로 돌려.</div></div>
+<div id="L109" class="line "><a class="n" href="#L109">109</a><code>        record = false;</code><div class="msg">이전 판의 신기록 표시를 지워. 저장된 최고 점수 best는 유지돼.</div></div>
+<div id="L110" class="line "><a class="n" href="#L110">110</a><code>        runner.Reset();</code><div class="msg">다리 동작의 진행도와 눈을 좁히는 정도를 초기화해.</div></div>
+<div id="L111" class="line brace"><a class="n" href="#L111">111</a><code>    }</code><div class="msg">StartRun 한 판 초기화 끝 · <a href="#L103">103줄</a>에서 열렸어.</div></div>
+<div id="L112" class="blank"></div>
+<h2 id="S113"><small>113</small>Coast · 입력 사이의 감속<a href="#top">↑ 목차</a></h2><div id="L113" class="line "><a class="n" href="#L113">113</a><code>    float Coast(float seconds)</code><div class="msg">새로 누르지 않고 seconds초 동안 달린 거리를 계산하는 함수야. 현재 속도도 함께 갱신하고 결과로 float 값을 돌려줘.</div></div>
+<div id="L114" class="line brace"><a class="n" href="#L114">114</a><code>    {</code><div class="msg">Coast 감속 계산 시작 · <a href="#L118">118줄</a>에서 닫혀.</div></div>
+<div id="L115" class="line "><a class="n" href="#L115">115</a><code>        float before = Speed;</code><div class="msg">감속 전 속도를 before에 잠깐 보관해. 이 함수 안에서만 쓰는 지역 변수야.</div></div>
+<div id="L116" class="line key"><a class="n" href="#L116">116</a><code>        Speed *= Mathf.Exp(-drag * seconds);</code><div class="msg">현재 속도에 e의 (−drag × 시간)제곱을 곱해. *=는 기존 값에 곱한 결과를 다시 저장한다는 뜻이야. 기본 설정에서 0.1초 뒤 약 84.8%가 남아.</div></div>
+<div id="L117" class="line "><a class="n" href="#L117">117</a><code>        return (before - Speed) / drag;</code><div class="msg">감속 전후의 속도 차이를 drag로 나눠 그동안 달린 거리를 구해. <a href="#L116">116줄</a>의 감속 곡선 아래 넓이와 같아. 1.18m/s에서 0.1초라면 약 0.109m야.</div></div>
+<div id="L118" class="line brace"><a class="n" href="#L118">118</a><code>    }</code><div class="msg">Coast 감속 계산 끝 · <a href="#L114">114줄</a>에서 열렸어.</div></div>
+<div id="L119" class="blank"></div>
+<h2 id="S120"><small>120</small>RunDistance · 입력을 이동 거리로 바꾸기<a href="#top">↑ 목차</a></h2><div id="L120" class="line "><a class="n" href="#L120">120</a><code>    float RunDistance(float dt)</code><div class="msg">이번 프레임에 이동한 거리를 계산해. dt는 지난 프레임부터 흐른 시간(초)이야.</div></div>
+<div id="L121" class="line brace"><a class="n" href="#L121">121</a><code>    {</code><div class="msg">RunDistance 이동 거리 계산 시작 · <a href="#L139">139줄</a>에서 닫혀.</div></div>
+<div id="L122" class="line key"><a class="n" href="#L122">122</a><code>        Speed = Mathf.Min(SpeedLimit, Speed + taps * tapBoost);</code><div class="msg">모아 둔 입력 횟수 × 한 번의 가속량을 더해. Mathf.Min은 두 값 중 작은 값을 골라서 속도가 상한을 넘지 않게 해. 정지 상태에서 2번이면 2.36m/s야.</div></div>
+<div id="L123" class="line "><a class="n" href="#L123">123</a><code>        taps = 0;</code><div class="msg">방금 처리한 수동 입력을 0으로 비워. 그래야 다음 프레임에 같은 입력을 또 더하지 않아.</div></div>
+<div id="L124" class="line "><a class="n" href="#L124">124</a><code>        int rate = AutoRate;</code><div class="msg">이번 계산에 사용할 초당 자동 입력 횟수를 rate에 담아.</div></div>
+<div id="L125" class="line "><a class="n" href="#L125">125</a><code>        if (rate == 0) return Coast(dt);</code><div class="msg">자동 입력이 0이면 이번 프레임 내내 감속하면서 달린 거리를 바로 반환해. 레벨 1은 여기서 끝나.</div></div>
+<div id="L126" class="blank"></div>
+<div id="L127" class="line comment"><a class="n" href="#L127">127</a><code>        // Split at each automatic press, including multiple presses in a slow frame.</code><div class="msg">한 프레임 사이에 자동 입력이 여러 번 생겨도 정확한 시점마다 나누어 계산하겠다는 주석이야.</div></div>
+<div id="L128" class="line "><a class="n" href="#L128">128</a><code>        float travel = 0;</code><div class="msg">이번 프레임에 여러 구간을 달린 거리를 합칠 변수야.</div></div>
+<div id="L129" class="line "><a class="n" href="#L129">129</a><code>        while (autoPhase + dt * rate &gt;= 1)</code><div class="msg">autoPhase는 자동 입력 한 번을 1로 봤을 때 이미 채운 양이야. 이번 프레임까지 합쳐 1을 넘거나 같으면 자동 입력을 처리해. while은 조건이 참인 동안 반복해.</div></div>
+<div id="L130" class="line brace"><a class="n" href="#L130">130</a><code>        {</code><div class="msg">자동 입력 반복 처리 시작 · <a href="#L136">136줄</a>에서 닫혀.</div></div>
+<div id="L131" class="line "><a class="n" href="#L131">131</a><code>            float untilTap = Mathf.Min(dt, (1 - autoPhase) / rate);</code><div class="msg">다음 입력까지 남은 시간은 (1 − 진행률) ÷ 초당 횟수야. 진행률 0.8, 초당 2회라면 0.1초야. 반올림 오차 때문에 남은 dt를 초과하지 않게 해.</div></div>
+<div id="L132" class="line "><a class="n" href="#L132">132</a><code>            travel += Coast(untilTap);</code><div class="msg">다음 자동 입력 직전까지 먼저 감속하고, 그동안 간 거리를 travel에 누적해. 여기서 +=는 숫자를 더해 저장하라는 뜻이야.</div></div>
+<div id="L133" class="line "><a class="n" href="#L133">133</a><code>            dt -= untilTap;</code><div class="msg">이번 프레임에 남은 시간에서 방금 사용한 구간을 빼.</div></div>
+<div id="L134" class="line "><a class="n" href="#L134">134</a><code>            autoPhase = 0;</code><div class="msg">자동 입력 한 번이 완성됐으므로 다음 입력의 진행률은 0부터 다시 시작해.</div></div>
+<div id="L135" class="line key"><a class="n" href="#L135">135</a><code>            Speed = Mathf.Min(SpeedLimit, Speed + tapBoost);</code><div class="msg">수동 입력 한 번과 같은 속도 증가량을 더해. <a href="#L97">97줄</a>의 Press를 호출하지 않으므로 발소리와 수동 입력 강조는 발생하지 않아.</div></div>
+<div id="L136" class="line brace"><a class="n" href="#L136">136</a><code>        }</code><div class="msg"><a href="#L129">129줄</a>로 돌아가 자동 입력이 더 남았는지 검사해. 없으면 다음 줄로 넘어가.</div></div>
+<div id="L137" class="line "><a class="n" href="#L137">137</a><code>        autoPhase += dt * rate;</code><div class="msg">자동 입력 한 번을 채우지 못한 시간이 남으면 그 비율을 다음 프레임으로 넘겨. 초당 2회라면 0.05초에 0.1만큼 채워.</div></div>
+<div id="L138" class="line "><a class="n" href="#L138">138</a><code>        return travel + Coast(dt);</code><div class="msg">앞서 누적한 이동 거리와 마지막 남은 시간 동안 감속하며 이동한 거리를 더해 반환해.</div></div>
+<div id="L139" class="line brace"><a class="n" href="#L139">139</a><code>    }</code><div class="msg">RunDistance 이동 거리 계산 끝 · <a href="#L121">121줄</a>에서 열렸어.</div></div>
+<div id="L140" class="blank"></div>
+<h2 id="S141"><small>141</small>AdvanceLevel · 레벨 올리기<a href="#top">↑ 목차</a></h2><div id="L141" class="line "><a class="n" href="#L141">141</a><code>    void AdvanceLevel()</code><div class="msg">레벨업 조건을 확인하고 충족된 레벨만큼 올리는 함수야.</div></div>
+<div id="L142" class="line brace"><a class="n" href="#L142">142</a><code>    {</code><div class="msg">AdvanceLevel 레벨업 확인 시작 · <a href="#L149">149줄</a>에서 닫혀.</div></div>
+<div id="L143" class="line "><a class="n" href="#L143">143</a><code>        while (LevelXP &gt;= RequiredXP)</code><div class="msg">이번 레벨에 모은 점수가 필요 점수 이상인지 확인해. while이라 한꺼번에 많은 점수를 얻어도 여러 레벨을 처리할 수 있어.</div></div>
+<div id="L144" class="line brace"><a class="n" href="#L144">144</a><code>        {</code><div class="msg">레벨업 반복 처리 시작 · <a href="#L148">148줄</a>에서 닫혀.</div></div>
+<div id="L145" class="line "><a class="n" href="#L145">145</a><code>            levelStartScore += RequiredXP;</code><div class="msg">현재 레벨 비용만큼 기준 점수를 올려. 남은 점수를 보존하기 위해서야. Level을 올리기 전에 실행해야 이전 레벨의 비용이 쓰여.</div></div>
+<div id="L146" class="line "><a class="n" href="#L146">146</a><code>            Level++;</code><div class="msg">Level을 1 올려. 이 순간 <a href="#L44">44줄</a>의 자동 입력과 <a href="#L49">49줄</a>의 다음 비용, 54~<a href="#L55">55줄</a>의 속도 계산이 새 레벨을 따르게 돼.</div></div>
+<div id="L147" class="line "><a class="n" href="#L147">147</a><code>            levelFlash = 1.2f;</code><div class="msg">레벨업 알림을 1.2초 동안 보여 주도록 해. 게임 시간과 달리기는 계속 흘러가.</div></div>
+<div id="L148" class="line brace"><a class="n" href="#L148">148</a><code>        }</code><div class="msg"><a href="#L143">143줄</a>로 돌아가 남은 점수로 한 번 더 레벨업할 수 있는지 검사해.</div></div>
+<div id="L149" class="line brace"><a class="n" href="#L149">149</a><code>    }</code><div class="msg">AdvanceLevel 레벨업 확인 끝 · <a href="#L142">142줄</a>에서 열렸어.</div></div>
+<div id="L150" class="blank"></div>
+<h2 id="S151"><small>151</small>Update · 생존 판정과 기록<a href="#top">↑ 목차</a></h2><div id="L151" class="line "><a class="n" href="#L151">151</a><code>    void Update()</code><div class="msg">Unity가 활성화된 컴포넌트에서 매 프레임 호출해. 이번 프레임의 입력, 이동, 생존, 연출을 차례대로 처리하는 곳이야.</div></div>
+<div id="L152" class="line brace"><a class="n" href="#L152">152</a><code>    {</code><div class="msg">Update 한 프레임 처리 시작 · <a href="#L204">204줄</a>에서 닫혀.</div></div>
+<div id="L153" class="line "><a class="n" href="#L153">153</a><code>        float dt = Time.deltaTime;</code><div class="msg">이전 프레임부터 흐른 게임 시간을 초로 읽어. 60fps라면 보통 약 0.0167초야. 속도에 이 시간을 곱하면 이동 거리가 돼.</div></div>
+<div id="L154" class="line "><a class="n" href="#L154">154</a><code>        if (taps &gt; 0)</code><div class="msg"><a href="#L99">99줄</a>에서 수동 입력을 하나 이상 모았는지 확인해.</div></div>
+<div id="L155" class="line brace"><a class="n" href="#L155">155</a><code>        {</code><div class="msg">수동 입력에 대한 반응 시작 · <a href="#L159">159줄</a>에서 닫혀.</div></div>
+<div id="L156" class="line "><a class="n" href="#L156">156</a><code>            if (state != State.Running) StartRun();</code><div class="msg">달리는 중이 아니라면 이번 입력으로 게임을 시작해. 대기 화면과 재시작 모두 이 줄을 거쳐.</div></div>
+<div id="L157" class="line "><a class="n" href="#L157">157</a><code>            pulse = 1;</code><div class="msg">수동으로 누른 순간 화면 속 속도 숫자가 반짝이도록 강조값을 최대로 올려.</div></div>
+<div id="L158" class="line "><a class="n" href="#L158">158</a><code>            effects.PlayOneShot(step, volume * .75f);</code><div class="msg">효과음 채널에서 짧은 발소리를 기준 볼륨의 75%로 한 번 재생해. 같은 프레임에 여러 번 눌러도 이 소리는 한 번만 나.</div></div>
+<div id="L159" class="line brace"><a class="n" href="#L159">159</a><code>        }</code><div class="msg">수동 입력에 대한 반응 끝 · <a href="#L155">155줄</a>에서 열렸어.</div></div>
+<div id="L160" class="blank"></div>
+<div id="L161" class="line "><a class="n" href="#L161">161</a><code>        if (state == State.Running)</code><div class="msg">달리는 상태에서만 아래의 거리, 점수, 레벨업, 게임 오버를 계산해.</div></div>
+<div id="L162" class="line brace"><a class="n" href="#L162">162</a><code>        {</code><div class="msg">달리는 동안의 게임 진행 시작 · <a href="#L181">181줄</a>에서 닫혀.</div></div>
+<div id="L163" class="line key"><a class="n" href="#L163">163</a><code>            float travelled = RunDistance(dt);</code><div class="msg"><a href="#L120">120줄</a>의 함수를 호출해 이번 프레임에 달린 거리(m)를 받아. 이 함수 안에서 속도도 이미 바뀌었어.</div></div>
+<div id="L164" class="line "><a class="n" href="#L164">164</a><code>            distance += travelled;</code><div class="msg">방금 이동한 거리를 이번 판 누적 거리에 더해. <a href="#L47">47줄</a>의 점수와 <a href="#L191">191줄</a>의 도로 이동에 사용해.</div></div>
+<div id="L165" class="line key"><a class="n" href="#L165">165</a><code>            lead = Mathf.Clamp(lead + travelled - WaveSpeed * dt, 0, startingLead * 1.45f);</code><div class="msg">남은 간격 = 이전 간격 + 고양이가 간 거리 − 폭발이 간 거리야. Clamp는 결과를 0~시작 간격의 1.45배로 제한해. 기본 설정이면 최대 7.25m야.</div></div>
+<div id="L166" class="line "><a class="n" href="#L166">166</a><code>            elapsed += dt;</code><div class="msg">생존 시간에 이번 프레임의 시간을 더해. <a href="#L47">47줄</a>의 Score가 이 값을 읽으므로 따로 점수를 증가시키지 않아도 돼.</div></div>
+<div id="L167" class="line "><a class="n" href="#L167">167</a><code>            levelFlash = Mathf.Max(0, levelFlash - dt);</code><div class="msg">레벨업 알림의 남은 시간을 줄여. Mathf.Max는 둘 중 큰 값을 골라 타이머가 음수로 내려가지 않게 해.</div></div>
+<div id="L168" class="line key"><a class="n" href="#L168">168</a><code>            if (lead &gt; 0) AdvanceLevel();</code><div class="msg">아직 폭발보다 앞서 있으면 레벨업을 확인해. 방금 이동은 이미 계산했으므로 새 레벨의 속도는 다음 이동부터 적용돼.</div></div>
+<div id="L169" class="line "><a class="n" href="#L169">169</a><code>            else</code><div class="msg"><a href="#L168">168줄</a>이 거짓이면 아래 블록을 실행해. <a href="#L165">165줄</a>에서 간격을 0 이상으로 제한했으므로 여기에선 간격이 0이야.</div></div>
+<div id="L170" class="line brace"><a class="n" href="#L170">170</a><code>            {</code><div class="msg">게임 오버 처리 시작 · <a href="#L180">180줄</a>에서 닫혀.</div></div>
+<div id="L171" class="line "><a class="n" href="#L171">171</a><code>                state = State.Caught;</code><div class="msg">상태를 Caught로 바꿔. 다음 프레임부터 <a href="#L161">161줄</a>의 달리기 계산이 중단돼.</div></div>
+<div id="L172" class="line "><a class="n" href="#L172">172</a><code>                effects.PlayOneShot(boom, volume);</code><div class="msg">잡히는 순간 폭발음을 한 번 재생해.</div></div>
+<div id="L173" class="line "><a class="n" href="#L173">173</a><code>                record = Score &gt; best;</code><div class="msg">이번 점수가 저장된 최고 점수보다 큰지 검사해. 동점이면 record는 거짓이야.</div></div>
+<div id="L174" class="line "><a class="n" href="#L174">174</a><code>                if (record)</code><div class="msg">신기록일 때만 아래 세 줄을 실행해.</div></div>
+<div id="L175" class="line brace"><a class="n" href="#L175">175</a><code>                {</code><div class="msg">신기록 저장 시작 · <a href="#L179">179줄</a>에서 닫혀.</div></div>
+<div id="L176" class="line "><a class="n" href="#L176">176</a><code>                    best = Score;</code><div class="msg">메모리에 있는 최고 점수를 이번 점수로 바꿔.</div></div>
+<div id="L177" class="line "><a class="n" href="#L177">177</a><code>                    PlayerPrefs.SetInt(RecordKey, Score);</code><div class="msg"><a href="#L38">38줄</a>에서 정한 이름으로 새 최고 점수를 PlayerPrefs에 넣어.</div></div>
+<div id="L178" class="line "><a class="n" href="#L178">178</a><code>                    PlayerPrefs.Save();</code><div class="msg">변경된 기록을 기기에 저장해. 다음 실행에서 <a href="#L74">74줄</a>이 다시 읽어.</div></div>
+<div id="L179" class="line brace"><a class="n" href="#L179">179</a><code>                }</code><div class="msg">신기록 저장 끝 · <a href="#L175">175줄</a>에서 열렸어.</div></div>
+<div id="L180" class="line brace"><a class="n" href="#L180">180</a><code>            }</code><div class="msg">게임 오버 처리 끝 · <a href="#L170">170줄</a>에서 열렸어.</div></div>
+<div id="L181" class="line brace"><a class="n" href="#L181">181</a><code>        }</code><div class="msg">달리는 동안의 게임 진행 끝 · <a href="#L162">162줄</a>에서 열렸어.</div></div>
+<h2 id="S182"><small>182</small>위험도, 눈꺼풀과 도로<a href="#top">↑ 목차</a></h2><div id="L182" class="line "><a class="n" href="#L182">182</a><code>        if (state == State.Caught) impact += dt;</code><div class="msg">잡힌 상태라면 충돌 뒤 지난 시간을 누적해. <a href="#L99">99줄</a>의 재시작, 카메라와 게임 오버 화면 연출이 같은 시간을 사용해.</div></div>
+<div id="L183" class="line "><a class="n" href="#L183">183</a><code>        pulse = Mathf.MoveTowards(pulse, 0, dt * 7);</code><div class="msg">입력 강조값을 초당 7씩 0으로 가까이 보내. 1에서 시작하면 약 0.14초에 사라져.</div></div>
+<div id="L184" class="line "><a class="n" href="#L184">184</a><code>        float danger = 1 - Mathf.Clamp01(lead / startingLead);</code><div class="msg">폭발의 위험도를 0~1로 바꿔. 처음 간격 이상이면 0, 반으로 좁혀지면 0.5, 잡히면 1이야.</div></div>
+<div id="L185" class="line "><a class="n" href="#L185">185</a><code>        rumble.volume = volume * (state == State.Running ? .19f + .6f * danger : 0);</code><div class="msg">조건 ? 참일 때 값 : 거짓일 때 값 형식이야. 달리는 동안 위험도에 따라 저음의 크기를 올리고 그 외에는 0으로 해.</div></div>
+<div id="L186" class="line "><a class="n" href="#L186">186</a><code>        rumble.pitch = .87f + danger * .42f;</code><div class="msg">위험도가 커질수록 저음의 재생 피치가 0.87에서 1.29까지 올라가. 소리가 더 높고 급하게 들려.</div></div>
+<div id="L187" class="line "><a class="n" href="#L187">187</a><code>        float focus = state == State.Running ? Mathf.InverseLerp(focusDistance, focusDistance * .5f, lead) : 0;</code><div class="msg">달리는 동안만 고양이의 집중 표정을 계산해. InverseLerp는 거리가 2.5m일 때 0, 1.875m일 때 0.5, 1.25m 이하일 때 1을 돌려줘.</div></div>
+<div id="L188" class="line comment"><a class="n" href="#L188">188</a><code>        // Ease the animation and camera at very high levels, without slowing the road.</code><div class="msg">속도가 매우 빨라져도 카메라가 과하게 멀어지거나 다리가 지나치게 빨리 움직이지 않도록 한다는 주석이야.</div></div>
+<div id="L189" class="line "><a class="n" href="#L189">189</a><code>        float visualSpeed = Speed &lt;= 7 ? Speed : 7 + 6 * (1 - Mathf.Exp(-(Speed - 7) / 6));</code><div class="msg">7m/s까지는 실제 속도를 그대로 써. 그 위에선 연출용 속도가 점점 완만하게 커져 13에 가까워져. 실제 Speed는 그대로야.</div></div>
+<div id="L190" class="line key"><a class="n" href="#L190">190</a><code>        runner.Animate(dt, visualSpeed, legTempo, impact, focus);</code><div class="msg">BlastRunner에 시간, 연출용 속도, 다리 배율, 충돌 시간, 집중 정도를 넘겨 고양이의 뼈와 눈꺼풀을 움직여.</div></div>
+<div id="L191" class="line key"><a class="n" href="#L191">191</a><code>        road.Draw(distance, lead / startingLead, impact, Speed);</code><div class="msg">BlastRoad에 누적 거리, 시작 거리 대비 현재 간격, 충돌 시간, 실제 속도를 넘겨. 길과 폭발의 위치, 먼지가 여기서 화면에 반영돼.</div></div>
+<div id="L192" class="blank"></div>
+<h2 id="S193"><small>193</small>카메라 위치와 흔들림<a href="#top">↑ 목차</a></h2><div id="L193" class="line comment"><a class="n" href="#L193">193</a><code>        // Keep the head and the oncoming front in shot on narrow Game views too.</code><div class="msg">화면이 좁아도 고양이 머리와 다가오는 폭발이 함께 보이게 한다는 주석이야.</div></div>
+<div id="L194" class="line "><a class="n" href="#L194">194</a><code>        float pullBack = Mathf.Max(1, 1.55f / view.aspect);</code><div class="msg">카메라의 가로÷세로 비율이 1.55보다 작으면 카메라를 더 뒤로 뺄 배율을 구해. 넓은 화면에서는 1이야.</div></div>
+<div id="L195" class="line "><a class="n" href="#L195">195</a><code>        var look = Quaternion.Euler(10, 132, 0);</code><div class="msg">카메라가 바라볼 방향을 X축 10도, Y축 132도, Z축 0도로 만들어. var는 오른쪽 값을 보고 자료형을 알아내라는 뜻이야. 여기서는 Quaternion이 돼.</div></div>
+<div id="L196" class="line "><a class="n" href="#L196">196</a><code>        var aim = new Vector3(0, .445f, -.38f);</code><div class="msg">카메라가 바라볼 기준점을 월드 좌표 (0, 0.445, −0.38)로 잡아. Vector3의 숫자는 순서대로 X, Y, Z야.</div></div>
+<div id="L197" class="line "><a class="n" href="#L197">197</a><code>        float arc = Mathf.Clamp01(impact);</code><div class="msg">잡힌 뒤 처음 1초를 0~1로 나타내고, 이후에는 1로 유지해. 아직 잡히지 않았다면 0이야.</div></div>
+<div id="L198" class="line "><a class="n" href="#L198">198</a><code>        aim += Vector3.up * (2.48f * arc * (1 - arc));</code><div class="msg">기준점을 위로 올렸다 내려. arc가 0.5일 때 2.48 × 0.5 × 0.5 = 0.62m로 가장 높아져.</div></div>
+<div id="L199" class="line "><a class="n" href="#L199">199</a><code>        aim += Vector3.forward * (.48f * arc);</code><div class="msg">충돌 중 기준점을 월드 Z축 앞쪽으로 최대 0.48m 이동해.</div></div>
+<div id="L200" class="line "><a class="n" href="#L200">200</a><code>        float shake = danger * .017f + .09f * Mathf.Exp(-impact * 6) * (impact &gt; 0 ? 1 : 0);</code><div class="msg">폭발이 가까울수록 커지는 미세 진동과 잡힌 직후 잠깐 강해졌다 줄어드는 진동을 합쳐.</div></div>
+<div id="L201" class="line "><a class="n" href="#L201">201</a><code>        if (impact &gt; 0) shake *= Mathf.Clamp01(1 - impact);</code><div class="msg">충돌 후 첫 1초 동안 흔들림을 0까지 줄여. 이후에는 화면을 안정시켜.</div></div>
+<div id="L202" class="line "><a class="n" href="#L202">202</a><code>        aim += new Vector3(Mathf.Sin(Time.time * 67), Mathf.Sin(Time.time * 92), 0) * shake;</code><div class="msg">X와 Y 방향으로 서로 다른 속도로 오르내리는 사인파를 만들어 기준점을 조금씩 흔들어.</div></div>
+<div id="L203" class="line "><a class="n" href="#L203">203</a><code>        transform.SetPositionAndRotation(aim - look * Vector3.forward * ((3.12f + .055f * visualSpeed) * pullBack), look);</code><div class="msg">기준점에서 카메라가 바라보는 방향의 반대로 물러나 위치를 정하고 회전도 적용해. 기본 거리 3.12에 연출용 속도 × 0.055를 더하고 좁은 화면 보정도 곱해.</div></div>
+<div id="L204" class="line brace"><a class="n" href="#L204">204</a><code>    }</code><div class="msg">Update 한 프레임 처리 끝 · <a href="#L152">152줄</a>에서 열렸어.</div></div>
+<div id="L205" class="blank"></div>
+<h2 id="S206"><small>206</small>OnGUI · 화면 표시<a href="#top">↑ 목차</a></h2><div id="L206" class="line "><a class="n" href="#L206">206</a><code>    void OnGUI()</code><div class="msg">Unity가 화면 UI 이벤트를 처리할 때 호출해. 프레임 하나에 여러 번 호출될 수 있어.</div></div>
+<div id="L207" class="line brace"><a class="n" href="#L207">207</a><code>    {</code><div class="msg">OnGUI 화면 그리기 시작 · <a href="#L210">210줄</a>에서 닫혀.</div></div>
+<div id="L208" class="line "><a class="n" href="#L208">208</a><code>        if (Event.current.type == EventType.Repaint)</code><div class="msg">그중 화면을 실제로 다시 그리는 Repaint 시점만 골라.</div></div>
+<div id="L209" class="line "><a class="n" href="#L209">209</a><code>            hud.Draw(this, best, elapsed, state == State.Ready, impact, record, pulse, levelFlash);</code><div class="msg">BlastHUD에 현재 게임 객체와 최고 점수, 생존 시간, 대기 여부, 충돌 시간, 신기록 여부, 입력 강조값, 레벨업 타이머를 전달해. 화면 배치와 색상은 BlastHUD.cs에서 바꿔.</div></div>
+<div id="L210" class="line brace"><a class="n" href="#L210">210</a><code>    }</code><div class="msg">OnGUI 화면 그리기 끝 · <a href="#L207">207줄</a>에서 열렸어.</div></div>
+<div id="L211" class="blank"></div>
+<h2 id="S212"><small>212</small>Noise · 효과음 만들기<a href="#top">↑ 목차</a></h2><div id="L212" class="line "><a class="n" href="#L212">212</a><code>    static AudioClip Noise(string name, float seconds, float decay)</code><div class="msg">소리를 직접 만들어 AudioClip으로 반환하는 함수야. 이름, 길이(초), 감쇠 정도를 받아. static은 현재 컴포넌트의 상태 없이도 쓸 수 있다는 뜻이야.</div></div>
+<div id="L213" class="line brace"><a class="n" href="#L213">213</a><code>    {</code><div class="msg">Noise 효과음 만들기 시작 · <a href="#L228">228줄</a>에서 닫혀.</div></div>
+<div id="L214" class="line "><a class="n" href="#L214">214</a><code>        const int rate = 24000;</code><div class="msg">오디오 1초를 숫자 24,000개로 표현해. 게임 화면의 초당 프레임 수와 별개야.</div></div>
+<div id="L215" class="line "><a class="n" href="#L215">215</a><code>        var rng = new System.Random(371);</code><div class="msg">매번 같은 초기값 371로 난수 생성기를 만들어. 같은 설정이면 실행할 때마다 같은 소리를 얻을 수 있어.</div></div>
+<div id="L216" class="line "><a class="n" href="#L216">216</a><code>        var samples = new float[(int)(seconds * rate)];</code><div class="msg">길이 × 초당 샘플 수만큼 실수를 담을 배열을 만들어. (int)는 계산 결과의 소수 부분을 버려 정수로 바꿔. 발소리 0.08초에는 1,920개가 필요해.</div></div>
+<div id="L217" class="line "><a class="n" href="#L217">217</a><code>        float low = 0;</code><div class="msg">소리의 급격한 변화를 완화하는 데 쓸 직전 값을 0부터 시작해.</div></div>
+<div id="L218" class="line "><a class="n" href="#L218">218</a><code>        for (int i = 0; i &lt; samples.Length; ++i)</code><div class="msg">i를 0부터 시작해 배열 끝까지 하나씩 증가시키며 각 샘플을 채워. 이 반복문은 소리를 만들 때 실행돼.</div></div>
+<div id="L219" class="line brace"><a class="n" href="#L219">219</a><code>        {</code><div class="msg">오디오 샘플 반복 계산 시작 · <a href="#L224">224줄</a>에서 닫혀.</div></div>
+<div id="L220" class="line "><a class="n" href="#L220">220</a><code>            float t = i / (float)rate;</code><div class="msg">현재 샘플이 몇 초 지점인지 구해. rate를 float로 바꿔서 정수 나눗셈으로 소수점이 사라지지 않게 해.</div></div>
+<div id="L221" class="line "><a class="n" href="#L221">221</a><code>            low = Mathf.Lerp(low, 2 * (float)rng.NextDouble() - 1, decay == 38 ? .24f : .052f);</code><div class="msg">무작위 값과 이전 값을 섞어 거친 잡음을 부드럽게 만들어. 감쇠값이 38인 발소리는 24%, 나머지는 5.2%만큼 새 값 쪽으로 움직여.</div></div>
+<div id="L222" class="line "><a class="n" href="#L222">222</a><code>            float envelope = Mathf.Exp(-t * decay) * Mathf.Clamp01(i / 80f) * Mathf.Clamp01((samples.Length - i) / 120f);</code><div class="msg">현재 소리의 크기 배율을 만들어. 시간이 지날수록 줄어드는 효과와 시작·끝을 부드럽게 하는 짧은 구간을 곱해.</div></div>
+<div id="L223" class="line "><a class="n" href="#L223">223</a><code>            samples[i] = Mathf.Clamp(2.1f * low + (decay &gt; 0 ? .4f * Mathf.Sin(t * 390) : 0), -1, 1) * envelope;</code><div class="msg">잡음에 감쇠값이 양수일 때만 사인파를 섞어. 진폭을 −1~1로 제한하고 방금 만든 크기 배율을 곱해 저장해.</div></div>
+<div id="L224" class="line brace"><a class="n" href="#L224">224</a><code>        }</code><div class="msg">다음 샘플이 남았다면 <a href="#L218">218줄</a>의 반복문이 계속돼.</div></div>
+<div id="L225" class="line "><a class="n" href="#L225">225</a><code>        var clip = AudioClip.Create(name, samples.Length, 1, rate, false);</code><div class="msg">계산한 길이와 샘플 주파수로 모노 오디오 클립을 만들어. 1은 채널 수이고 false는 스트리밍을 사용하지 않는다는 뜻이야.</div></div>
+<div id="L226" class="line "><a class="n" href="#L226">226</a><code>        clip.SetData(samples, 0);</code><div class="msg">배열에 채운 소리 데이터를 클립의 처음부터 써 넣어.</div></div>
+<div id="L227" class="line "><a class="n" href="#L227">227</a><code>        return clip;</code><div class="msg">만들어진 클립을 호출했던 80~<a href="#L82">82줄</a>로 돌려줘.</div></div>
+<div id="L228" class="line brace"><a class="n" href="#L228">228</a><code>    }</code><div class="msg">Noise 효과음 만들기 끝 · <a href="#L213">213줄</a>에서 열렸어.</div></div>
+<div id="L229" class="blank"></div>
+<h2 id="S230"><small>230</small>OnDestroy · 자원 정리<a href="#top">↑ 목차</a></h2><div id="L230" class="line "><a class="n" href="#L230">230</a><code>    void OnDestroy()</code><div class="msg">이 컴포넌트가 파괴될 때 Unity가 호출해. 실행 중 만들어 둔 자원을 정리해.</div></div>
+<div id="L231" class="line brace"><a class="n" href="#L231">231</a><code>    {</code><div class="msg">OnDestroy 자원 정리 시작 · <a href="#L237">237줄</a>에서 닫혀.</div></div>
+<div id="L232" class="line "><a class="n" href="#L232">232</a><code>        space?.Dispose();</code><div class="msg">입력 액션이 생성됐다면 사용한 자원을 해제해. 잠시 입력을 끄는 <a href="#L92">92줄</a>과 달리 사용을 끝낼 때 호출해.</div></div>
+<div id="L233" class="line "><a class="n" href="#L233">233</a><code>        hud.Dispose();</code><div class="msg">HUD가 만든 글꼴 등의 자원을 정리하도록 요청해.</div></div>
+<div id="L234" class="line "><a class="n" href="#L234">234</a><code>        if (rumble) Destroy(rumble.clip);</code><div class="msg">저음 재생용 AudioSource가 아직 있으면 여기에 넣었던 오디오 클립을 제거해.</div></div>
+<div id="L235" class="line "><a class="n" href="#L235">235</a><code>        Destroy(boom);</code><div class="msg">실행 중 만든 폭발음 클립을 제거해.</div></div>
+<div id="L236" class="line "><a class="n" href="#L236">236</a><code>        Destroy(step);</code><div class="msg">실행 중 만든 발소리 클립을 제거해.</div></div>
+<div id="L237" class="line brace"><a class="n" href="#L237">237</a><code>    }</code><div class="msg">OnDestroy 자원 정리 끝 · <a href="#L231">231줄</a>에서 열렸어.</div></div>
+<div id="L238" class="line brace"><a class="n" href="#L238">238</a><code>}</code><div class="msg">여기서 BlastRun 클래스 전체가 끝나.</div></div>
+<footer><a href="#top">↑ 처음으로</a> <a href="../Assets/Scripts/BlastRunner.cs">BlastRunner.cs</a> <a href="../Assets/Scripts/BlastRoad.cs">BlastRoad.cs</a> <a href="../Assets/Scripts/BlastHUD.cs">BlastHUD.cs</a>
+<p>이 해설은 작성 시점의 238줄을 담은 문서야. 원본을 수정하면 줄 번호가 달라질 수 있어. 수치는 기본 설정 기준이야. 이미 씬에 저장된 값은 Inspector에서 확인해.</p></footer>
+</main></body></html>
