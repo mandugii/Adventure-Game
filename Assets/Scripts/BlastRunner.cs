@@ -48,7 +48,7 @@ internal sealed class BlastRunner
         joints[i].rotation = Quaternion.Euler(pitch, yaw, roll) * joints[i].rotation;
     }
 
-    public void Animate(float dt, float speed, float tempo, float impact, float focus)
+    public void Animate(float dt, float speed, float tempo, float impact, float focus, float headYaw = -12f)
     {
         // The lids start behind the eyeballs. Move through the hidden part of the arc quickly.
         float remaining = 1 - focus;
@@ -72,8 +72,8 @@ internal sealed class BlastRunner
             Turn(i * 3 + 1, fold);
             Turn(i * 3 + 2, -.65f * swing - .6f * fold);
         }
-        Turn(12, -5 - 4 * beat * run, -12);
-        Turn(13, -4 + 3 * beat * run, -12, Mathf.Sin(Time.time * 2.5f) * 4);
+        Turn(12, -5 - 4 * beat * run, headYaw);
+        Turn(13, -4 + 3 * beat * run, headYaw, Mathf.Sin(Time.time * 2.5f) * 4);
         for (int i = 14; i < joints.Length; ++i)
             Turn(i, (i == 14 ? -27 * run : 0) + 7 * Mathf.Sin(Time.time * 5 - i * .87f),
                 8 * Mathf.Sin(Time.time * 4 - i * .74f));

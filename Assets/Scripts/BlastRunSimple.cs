@@ -8,12 +8,20 @@ public sealed class BlastRunSimple : MonoBehaviour
 {
     public Transform cat;
     public BlastRoad road;
+    public Transform groundZero;
+    public Light firelight;
+    readonly MeshRenderer[] distantTiles = new MeshRenderer[3];
+    MaterialPropertyBlock distantHeat;
+    Mesh horizon;
+    MeshRenderer horizonRenderer;
     [Header("Wave pacing")]
     [Min(3)] public float waveSeconds = 10;
-    [Range(0, 2)] public float reliefSeconds = 2;
+    [Range(.1f, 3)] public float transitionSeconds = 2;
     [Min(1)] public float initialTaps = 2;
     [Min(.1f)] public float tapsPerWave = 1;
-    [Min(.5f)] public float maxLead = 2;
+    [Min(.1f)] public float startingGapMeters = 6;
+    [Tooltip("100초 시점에 폭발에 더해지는 속도 (m/s). 경과 시간의 제곱에 비례합니다.")]
+    [Min(0)] public float extraSpeedAt100s = 10;
     [Range(.4f, 2)] public float legTempo = 1;
     [Range(0, 1)] public float volume = .6f;
 
@@ -22,7 +30,7 @@ public sealed class BlastRunSimple : MonoBehaviour
     const string RecordKey = "BlastRunSimple.BestCentiseconds";
     int taps, best;
     bool record;
-    float elapsed, impact, pulse, distance, lead, tapRate;
+    float elapsed, impact, pulse, distance, lead, speed;
     int Score => Mathf.FloorToInt(elapsed * 100);
     int Wave => 1 + Mathf.FloorToInt(elapsed / waveSeconds);
     float Phase => elapsed - (Wave - 1) * waveSeconds;
@@ -32,32 +40,39 @@ public sealed class BlastRunSimple : MonoBehaviour
         : waveSpeeds[waveSpeeds.Length - 1] + 5f * (wave - waveSpeeds.Length);
 
     // Ease both values so the cat's speed per tap stays continuous at wave boundaries.
-    float Transition => Mathf.SmoothStep(0, 1, Phase / 2f);
+    float Transition => Mathf.SmoothStep(0, 1, Phase / transitionSeconds);
     float Required => initialTaps + (Wave == 1 ? 0 : Wave - 2 + Transition) * tapsPerWave;
     float Pace => Wave == 1 ? TargetPace(1) :
         Mathf.Lerp(TargetPace(Wave - 1), TargetPace(Wave), Transition);
-    float Pressure(float phase) => reliefSeconds <= 0 ? 1 :
-        Mathf.SmoothStep(.35f, 1, Mathf.Clamp01(phase / reliefSeconds));
-    float Speed => Pace * tapRate / Required;
+    float Speed => speed;
+    float BlastSpeed(float offset)
+    {
+        float time = (elapsed + offset) / 100f;
+        return Pace + extraSpeedAt100s * time * time;
+    }
 
     InputAction sprintD, sprintK;
     BlastRunner runner;
     AudioSource rumble, effects;
     AudioClip boom, step;
-    Camera view;
+    Vector3 cameraOrigin;
 
     void Awake()
     {
-        view = GetComponent<Camera>();
-        if (!cat || !road)
+        cameraOrigin = transform.position;
+        if (!cat || !road || !groundZero || !firelight)
         {
-            Debug.LogError("Blast Run needs the scene cat and Route 09 references.", this);
+            Debug.LogError("Check cat, road, ground zero and firelight references.", this);
             enabled = false;
             return;
         }
+        distantHeat = new MaterialPropertyBlock();
+        for (int i = 0; i < distantTiles.Length; i++)
+            distantTiles[i] = Instantiate(road.tiles[0], road.tiles[0].transform.parent);
+        CreateHorizon();
         runner = new BlastRunner(cat);
         best = PlayerPrefs.GetInt(RecordKey, 0);
-        lead = maxLead;
+        lead = startingGapMeters;
         // Separate actions allow overlapping presses to count independently.
         sprintD = new InputAction("SprintD", InputActionType.Button, "<Keyboard>/d");
         sprintK = new InputAction("SprintK", InputActionType.Button, "<Keyboard>/k");
@@ -95,24 +110,24 @@ public sealed class BlastRunSimple : MonoBehaviour
     void StartRun()
     {
         Mode = State.Running;
-        elapsed = impact = distance = tapRate = 0;
-        lead = maxLead;
+        elapsed = impact = distance = speed = 0;
+        lead = startingGapMeters;
         record = false;
         runner.Reset();
     }
 
     void Tick(float dt)
     {
-        // Each tap adds one unit of area under the rate curve, independent of FPS.
+        // Apply the current wave's boost only to new taps, never to stored momentum.
         const float decay = 2.4f;
-        tapRate += taps * decay;
+        speed += taps * decay * Pace / Required;
         taps = 0;
-        float nextRate = tapRate * Mathf.Exp(-decay * dt);
-        float effort = (tapRate - nextRate) / decay;
-        tapRate = nextRate;
-        // Measure the gap in seconds at full wave pace, not absolute metres.
-        lead = Mathf.Clamp(lead + effort / Required - Pressure(Phase + dt * .5f) * dt, 0, maxLead);
-        distance = Mathf.Repeat(distance + Pace * effort / Required, BlastRoad.TileLength * 7);
+        float nextSpeed = speed * Mathf.Exp(-decay * dt);
+        float travel = (speed - nextSpeed) / decay;
+        speed = nextSpeed;
+        // Only the road loops. Every metre gained remains available until the blast closes in.
+        lead = Mathf.Max(0, lead + travel - BlastSpeed(dt * .5f) * dt);
+        distance = Mathf.Repeat(distance + travel, BlastRoad.TileLength * 7);
         elapsed += dt;
         if (lead <= 0) Caught();
     }
@@ -143,25 +158,80 @@ public sealed class BlastRunSimple : MonoBehaviour
         if (Mode == State.Running) Tick(dt);
         if (Mode == State.Caught) impact += dt;
         pulse = Mathf.MoveTowards(pulse, 0, dt * 7);
-        float danger = 1 - lead / maxLead;
+        float danger = 1f / (1f + lead / 6f);
         rumble.volume = volume * (Mode == State.Running ? .19f + .6f * danger : 0);
         rumble.pitch = .87f + danger * .42f;
-        float focus = Mode == State.Running ? Mathf.InverseLerp(.6f, .85f, danger) : 0;
+        float focus = Mode == State.Running ? Mathf.InverseLerp(1f, .3f, lead / Pace) : 0;
         float visualSpeed = Mathf.Min(15, 3 * Mathf.Log(1 + Speed * .65f));
-        runner.Animate(dt, visualSpeed, legTempo, impact, focus);
-        road.Draw(distance, 1.45f * lead / maxLead, impact, Speed);
+        runner.Animate(dt, visualSpeed, legTempo, impact, focus, headYaw: 0f);
+        DrawChase();
 
-        // Keep the head and the oncoming front in shot on narrow Game views too.
-        float pullBack = Mathf.Max(1, 1.55f / view.aspect);
-        var look = Quaternion.Euler(10, 132, 0);
-        var aim = new Vector3(0, .445f, -.38f);
+        // Preserve the camera framing authored in the scene.
+        var aim = cameraOrigin;
         float arc = Mathf.Clamp01(impact);
         aim += Vector3.up * (2.48f * arc * (1 - arc));
         aim += Vector3.forward * (.48f * arc);
         float shake = danger * .017f + .09f * Mathf.Exp(-impact * 6) * (impact > 0 ? 1 : 0);
+        if (Mode == State.Ready) shake = 0;
         if (impact > 0) shake *= Mathf.Clamp01(1 - impact);
         aim += new Vector3(Mathf.Sin(Time.time * 67), Mathf.Sin(Time.time * 92), 0) * shake;
-        transform.SetPositionAndRotation(aim - look * Vector3.forward * ((3.12f + .055f * visualSpeed) * pullBack), look);
+        transform.position = aim;
+        firelight.transform.position = new Vector3(.3f, .85f, -1.1f);
+        firelight.intensity = 5f * danger * danger;
+    }
+
+    // Extend the detailed tiles to the far plane with just three flat strips.
+    void CreateHorizon()
+    {
+        float far = -GetComponent<Camera>().farClipPlane;
+        var vertices = new Vector3[12];
+        var colors = new Color32[12];
+        var indices = new int[18];
+        void Strip(int i, float left, float right, Color32 color)
+        {
+            int v = i * 4;
+            float y = i == 1 ? -.002f : -.04f;
+            vertices[v] = new Vector3(left, y, 0);
+            vertices[v+1] = new Vector3(right, y, 0);
+            vertices[v+2] = new Vector3(right, y, far);
+            vertices[v+3] = new Vector3(left, y, far);
+            for (int j = 0; j < 4; j++) colors[v+j] = color;
+            int k = i * 6;
+            indices[k] = indices[k+3] = v;
+            indices[k+1] = v+1;
+            indices[k+2] = indices[k+4] = v+2;
+            indices[k+5] = v+3;
+        }
+        Color32 sand = new Color32(244,162,98,255);
+        Strip(0, far, -1.68f, sand);
+        Strip(1, -1.68f, 1.68f, new Color32(85,80,102,255));
+        Strip(2, 1.68f, -far, sand);
+        horizon = new Mesh { name = "Distant highway", vertices = vertices, colors32 = colors, triangles = indices };
+        horizon.RecalculateNormals();
+        var obj = new GameObject("Distant highway");
+        obj.transform.SetParent(road.tiles[0].transform.parent, false);
+        obj.AddComponent<MeshFilter>().sharedMesh = horizon;
+        horizonRenderer = obj.AddComponent<MeshRenderer>();
+        horizonRenderer.sharedMaterial = road.tiles[0].sharedMaterial;
+    }
+
+    void DrawChase()
+    {
+        // Cancel BlastRoad's legacy display multiplier. The gap is in world metres.
+        road.Draw(distance, lead / 1.42f, impact, Speed);
+        groundZero.localPosition = Vector3.back * lead;
+
+        // Continue the road behind its original three tiles, including the moving heat band.
+        MeshRenderer last = road.tiles[0];
+        last.GetPropertyBlock(distantHeat);
+        foreach (var tile in distantTiles)
+        {
+            tile.transform.localPosition = last.transform.localPosition + Vector3.back * BlastRoad.TileLength;
+            tile.SetPropertyBlock(distantHeat);
+            last = tile;
+        }
+        horizonRenderer.transform.localPosition = last.transform.localPosition + Vector3.back * (BlastRoad.TileLength * .5f);
+        horizonRenderer.SetPropertyBlock(distantHeat);
     }
 
     static readonly Color Ink = new Color32(31, 26, 49, 255);
@@ -224,18 +294,18 @@ public sealed class BlastRunSimple : MonoBehaviour
         }
         else if (Mode == State.Running)
         {
-            bool relief = Phase < reliefSeconds;
+            bool transitioning = Phase < transitionSeconds;
             Fill(width-248,24,224,78,Ink);
             Text(width-248,26,224,40,26,$"{Speed:0.0} m/s",Cream);
-            Text(width-248,65,224,30,17,$"폭발   {Pace * Pressure(Phase):0.0} m/s",Red);
-            Fill(cx-125,24,250,64,Ink);
-            Text(cx-125,24,250,48,Phase < .65f ? 32 : 24,$"WAVE  {Wave}",relief ? Mint : Gold);
-            Fill(cx-111,72,222,6,Dim);
-            Fill(cx-111,72,222*Phase/waveSeconds,6,Gold);
+            Text(width-248,65,224,30,17,$"폭발   {BlastSpeed(0):0.0} m/s",Red);
+            Fill(24,108,224,64,Ink);
+            Text(24,108,224,48,Phase < .65f ? 32 : 24,$"WAVE  {Wave}",transitioning ? Mint : Gold);
+            Fill(38,156,196,6,Dim);
+            Fill(38,156,196*Phase/waveSeconds,6,Gold);
             Fill(cx-160,h-74,320,50,Ink);
-            Text(cx-160,h-74,320,32,17,$"추격 여유   {lead:0.00}초",Cream);
+            Text(cx-160,h-74,320,32,17,$"폭발과의 거리   {lead:N1} m",Cream);
             Fill(cx-145,h-40,290,7,Dim);
-            Fill(cx-145,h-40,290*lead/maxLead,7,lead < .6f ? Red : Color.Lerp(Mint,Cream,pulse));
+            Fill(cx-145,h-40,290*lead/(lead+20),7,lead < .6f * Pace ? Red : Color.Lerp(Mint,Cream,pulse));
         }
         else if (impact >= .65f)
         {
@@ -269,6 +339,10 @@ public sealed class BlastRunSimple : MonoBehaviour
 
     void OnDestroy()
     {
+        if (horizonRenderer) Destroy(horizonRenderer.gameObject);
+        if (horizon) Destroy(horizon);
+        foreach (var tile in distantTiles)
+            if (tile) Destroy(tile.gameObject);
         sprintD?.Dispose();
         sprintK?.Dispose();
         if (korean) Destroy(korean);
